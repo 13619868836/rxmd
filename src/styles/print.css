@@ -1,0 +1,361 @@
+/* ==========================================================================
+   Print & Standalone HTML Export Styles
+   ========================================================================== */
+
+/* Standalone HTML Export Container (.typora-export / [data-export="html"]) */
+.typora-export,
+[data-export="html"] {
+  height: auto !important;
+  min-height: 100%;
+  overflow: auto !important;
+  background-color: var(--bg-editor);
+  color: var(--doc-text-color);
+  font-family: var(--doc-font-family);
+}
+
+.typora-export .typora-content,
+[data-export="html"] .typora-content {
+  max-width: var(--editor-max-width, 1200px);
+  margin: 0 auto;
+  padding: 48px 36px 88px;
+}
+
+.typora-export .app-menubar,
+.typora-export .app-sidebar,
+.typora-export .app-statusbar,
+.typora-export .editor-tabs,
+.typora-export .find-replace-bar,
+.typora-export .table-toolbar,
+.typora-export .diagram-toolbar,
+.typora-export .draw-toolbar,
+.typora-export .diagram-code-pane,
+.typora-export .code-actions,
+.typora-export .code-copy-btn,
+.typora-export .code-lang-pill,
+.typora-export .math-toolbar,
+.typora-export .math-edit-drawer,
+.typora-export .math-inline-popover,
+.typora-export .math-block-badge,
+.typora-export .code-source-footer,
+.typora-export .code-source-mirror,
+.typora-export .sidebar-resize-handle,
+[data-export="html"] .diagram-toolbar,
+[data-export="html"] .draw-toolbar,
+[data-export="html"] .diagram-code-pane,
+[data-export="html"] .math-toolbar,
+[data-export="html"] .math-edit-drawer,
+[data-export="html"] .code-source-footer,
+[data-export="html"] .code-source-mirror,
+[data-export="html"] .code-actions,
+[data-export="html"] .code-copy-btn,
+[data-export="html"] .code-lang-pill {
+  display: none !important;
+}
+
+.typora-export .math-block-render,
+[data-export="html"] .math-block-render {
+  display: flex !important;
+}
+
+.typora-export .diagram-split-editor,
+[data-export="html"] .diagram-split-editor {
+  display: block !important;
+  min-height: 0;
+}
+
+.typora-export .diagram-svg-stage,
+.typora-export .draw-canvas-stage,
+[data-export="html"] .diagram-svg-stage,
+[data-export="html"] .draw-canvas-stage {
+  background-image: none;
+  height: auto;
+}
+
+/* ==========================================================================
+   @media print — Clean Multi-Page Print & PDF Output
+   ========================================================================== */
+@page {
+  size: A4;
+  margin: 18mm 16mm;
+}
+
+@media print {
+  :root,
+  [data-theme] {
+    color-scheme: light;
+    --doc-text-color: #1f2328;
+    --doc-heading-color: #111111;
+    --doc-inline-code-bg: #eff1f3;
+    --doc-inline-code-color: #1f2328;
+    --doc-highlight-bg: #fff8c5;
+    --doc-highlight-text: #1f2328;
+    --doc-hr-color: #d0d7de;
+    --alert-note-color: #0969da;
+    --alert-tip-color: #1a7f37;
+    --alert-important-color: #8250df;
+    --alert-warning-color: #9a6700;
+    --alert-caution-color: #cf222e;
+    --alert-note-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%230969da'%3E%3Cpath d='M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z'/%3E%3C/svg%3E");
+    --alert-tip-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%231a7f37'%3E%3Cpath d='M8 1.5c-2.363 0-4 1.69-4 3.75 0 .984.424 1.625.984 2.304l.214.253c.223.264.47.556.673.848.284.411.537.896.621 1.49a.75.75 0 0 1-1.484.211c-.04-.282-.163-.547-.37-.847a8.456 8.456 0 0 0-.542-.68c-.084-.1-.173-.205-.268-.32C3.201 7.75 2.5 6.766 2.5 5.25 2.5 2.31 4.863 0 8 0s5.5 2.31 5.5 5.25c0 1.516-.701 2.5-1.328 3.259-.095.115-.184.22-.268.319-.207.245-.383.453-.541.681-.208.3-.33.565-.37.847a.751.751 0 0 1-1.485-.212c.084-.593.337-1.078.621-1.489.203-.292.45-.584.673-.848.075-.088.147-.173.213-.253.561-.679.985-1.32.985-2.304 0-2.06-1.637-3.75-4-3.75ZM5.75 12h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM6 15.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z'/%3E%3C/svg%3E");
+    --alert-important-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%238250df'%3E%3Cpath d='M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v9.5A1.75 1.75 0 0 1 14.25 13H8.06l-2.573 2.573A1.458 1.458 0 0 1 3 14.543V13H1.75A1.75 1.75 0 0 1 0 11.25Zm1.75-.25a.25.25 0 0 0-.25.25v9.5c0 .138.112.25.25.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h6.5a.25.25 0 0 0 .25-.25v-9.5a.25.25 0 0 0-.25-.25Zm7 2.25v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 9a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z'/%3E%3C/svg%3E");
+    --alert-warning-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%239a6700'%3E%3Cpath d='M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z'/%3E%3C/svg%3E");
+    --alert-caution-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%23cf222e'%3E%3Cpath d='M4.47.22A.749.749 0 0 1 5 0h6c.199 0 .389.079.53.22l4.25 4.25c.141.14.22.331.22.53v6a.749.749 0 0 1-.22.53l-4.25 4.25A.749.749 0 0 1 11 16H5a.749.749 0 0 1-.53-.22L.22 11.53A.749.749 0 0 1 0 11V5c0-.199.079-.389.22-.53Zm.84 1.28L1.5 5.31v5.38l3.81 3.81h5.38l3.81-3.81V5.31L10.69 1.5ZM8 4a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 8 4Zm0 8a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z'/%3E%3C/svg%3E");
+    --hljs-color: #24292f;
+    --hljs-comment: #6e7781;
+    --hljs-keyword: #cf222e;
+    --hljs-string: #0a3069;
+    --hljs-number: #0550ae;
+    --hljs-title: #8250df;
+    --hljs-attr: #0550ae;
+    --hljs-variable: #953800;
+    --hljs-type: #953800;
+    --hljs-tag: #116329;
+    --hljs-meta: #0550ae;
+    --hljs-built-in: #953800;
+    --hljs-addition: #116329;
+    --hljs-addition-bg: #dafbe1;
+    --hljs-deletion: #82071e;
+    --hljs-deletion-bg: #ffebe9;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  html,
+  body,
+  #root,
+  .app-shell,
+  .app-root,
+  .app-body,
+  .app-main,
+  .editor-workspace,
+  .typora-editor-scroll {
+    height: auto !important;
+    min-height: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+    position: static !important;
+    background: #ffffff !important;
+    color: #1f2328 !important;
+  }
+
+  /* Hide All App Chrome, Sidebars, Toolbars & Popovers */
+  .app-menubar,
+  .app-sidebar,
+  .app-statusbar,
+  .editor-tabs,
+  .find-replace-bar,
+  .table-toolbar,
+  .diagram-toolbar,
+  .draw-toolbar,
+  .diagram-code-pane,
+  .code-actions,
+  .code-copy-btn,
+  .code-lang-pill,
+  .code-block-lang,
+  .math-toolbar,
+  .math-edit-drawer,
+  .math-inline-popover,
+  .math-block-badge,
+  .code-source-footer,
+  .code-source-mirror,
+  .modal-backdrop,
+  .toast-container,
+  .context-menu,
+  .word-count-popover,
+  .sidebar-resize-handle {
+    display: none !important;
+  }
+
+  /* Render Clean Full-Width Document */
+  .typora-content,
+  .typewriter-mode .typora-content,
+  .typora-editor-scroll.typewriter-mode .typora-content {
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    color: #1f2328 !important;
+    font-size: 10.5pt !important;
+    line-height: 1.6 !important;
+  }
+
+  .ProseMirror {
+    min-height: 0 !important;
+  }
+
+  /* Ensure Focus Mode Does Not Dim Printed Content */
+  .focus-mode .ProseMirror > * {
+    opacity: 1 !important;
+  }
+
+  /* Typography Contrast for Print */
+  .ProseMirror h1,
+  .ProseMirror h2,
+  .ProseMirror h3,
+  .ProseMirror h4,
+  .ProseMirror h5,
+  .ProseMirror h6 {
+    color: #111111 !important;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .ProseMirror > h1::before,
+  .ProseMirror > h2::before,
+  .ProseMirror > h3::before,
+  .ProseMirror > h4::before,
+  .ProseMirror > h5::before,
+  .ProseMirror > h6::before {
+    display: none !important;
+  }
+
+  .ProseMirror p {
+    orphans: 3;
+    widows: 3;
+  }
+
+  .ProseMirror a {
+    color: #0969da !important;
+    text-decoration: underline;
+    border-bottom: none;
+  }
+
+  /* Crisp Page Breaks Around Blocks */
+  .ProseMirror blockquote,
+  .ProseMirror pre,
+  .ProseMirror table,
+  .ProseMirror tr,
+  .ProseMirror img,
+  .code-block-wrapper,
+  .code-block-surface,
+  .diagram-block,
+  .draw-block,
+  .math-block,
+  .frontmatter-block,
+  .toc-block,
+  .footnote-block,
+  .footnotes {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .ProseMirror thead {
+    display: table-header-group;
+  }
+
+  .ProseMirror th,
+  .ProseMirror td {
+    border-color: #cbd5e1 !important;
+  }
+
+  .ProseMirror th {
+    background-color: #f1f5f9 !important;
+    color: #111111 !important;
+  }
+
+  .ProseMirror blockquote:not([data-alert-type]) {
+    background-color: #f8fafc !important;
+    border-left-color: #94a3b8 !important;
+    color: #334155 !important;
+  }
+
+  .ProseMirror blockquote[data-alert-type] {
+    background-color: transparent !important;
+    border-left-color: var(--alert-color) !important;
+    color: #1f2328 !important;
+  }
+
+  /* Clean Code, Diagrams & Whiteboard for Print */
+  .code-block-wrapper {
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  .code-block-surface {
+    display: flex !important;
+    align-items: stretch !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    border: 1px solid #d0d7de !important;
+    background-color: #f6f8fa !important;
+    box-shadow: none !important;
+  }
+
+  .code-block-wrapper pre {
+    padding: 12px 14px !important;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: #1f2328 !important;
+  }
+
+  .code-line-numbers {
+    padding: 12px 10px 12px 12px !important;
+  }
+
+  .diagram-block,
+  .draw-block {
+    border: 1px solid #d0d7de !important;
+    box-shadow: none !important;
+  }
+
+  .diagram-split-editor {
+    display: block !important;
+    min-height: 0 !important;
+  }
+
+  .diagram-svg-stage,
+  .draw-canvas-stage {
+    background-image: none !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 12px !important;
+    overflow: visible !important;
+  }
+
+  .diagram-svg-stage > div,
+  .draw-canvas-stage > div {
+    width: 100% !important;
+    max-width: 100% !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    transform: none !important;
+  }
+
+  .diagram-svg-stage svg,
+  .draw-canvas-stage svg {
+    width: 100% !important;
+    max-width: var(--print-svg-max-w, 100%) !important;
+    max-height: 230mm !important;
+    height: auto !important;
+  }
+
+  .math-block {
+    border: none !important;
+    background: transparent !important;
+    padding: 8px 0 !important;
+  }
+
+  .math-block-render {
+    display: flex !important;
+  }
+
+  /* Source Mode Print Fallback */
+  .source-editor-scroll {
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .source-textarea,
+  .source-editor-textarea {
+    color: #1f2328 !important;
+    min-height: 0 !important;
+  }
+}

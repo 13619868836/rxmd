@@ -1,0 +1,625 @@
+/* ==========================================================================
+   Typora-Inspired Design System & Themes
+   6 Themes: github | newsprint | night | pixyll | whitey | gothic
+   Activated via [data-theme="..."] on :root or app container
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* Configurable Editor Defaults (overridden dynamically by preferences) */
+  --editor-max-width: 1200px;
+  --editor-font-size: 16px;
+  --editor-line-height: 1.65;
+
+  /* Layout & Shared Tokens */
+  --font-ui: "PingFang SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --menubar-height: 38px;
+  --statusbar-height: 28px;
+  --sidebar-width: 268px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --transition-fast: 140ms cubic-bezier(0.2, 0, 0, 1);
+  --transition-base: 200ms cubic-bezier(0.2, 0, 0, 1);
+
+  /* Default Fallback Theme (github) */
+  --bg-app: #f6f8fa;
+  --bg-sidebar: #f6f8fa;
+  --bg-editor: #ffffff;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-hover: rgba(31, 35, 40, 0.055);
+  --bg-active: rgba(9, 105, 218, 0.1);
+  --border-color: #d0d7de;
+  --border-subtle: #eaeef2;
+  --text-primary: #1f2328;
+  --text-secondary: #59636e;
+  --text-muted: #818b98;
+  --accent-color: #0969da;
+  --accent-soft: rgba(9, 105, 218, 0.12);
+  --danger-color: #cf222e;
+  --danger-soft: rgba(207, 34, 46, 0.1);
+  --success-color: #1a7f37;
+  --success-soft: rgba(26, 127, 55, 0.12);
+  --warning-color: #9a6700;
+  --warning-soft: rgba(154, 103, 0, 0.12);
+  --shadow-sm: 0 1px 2px rgba(31, 35, 40, 0.06);
+  --shadow-md: 0 6px 18px rgba(31, 35, 40, 0.1), 0 1px 3px rgba(31, 35, 40, 0.06);
+  --shadow-lg: 0 16px 40px rgba(31, 35, 40, 0.16), 0 2px 8px rgba(31, 35, 40, 0.08);
+  --focus-ring: 0 0 0 2px rgba(9, 105, 218, 0.35);
+
+  /* Document Content Variables */
+  --doc-font-family: "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  --doc-heading-font: "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  --doc-mono-font: "JetBrains Mono", "Fira Code", "SFMono-Regular", Consolas,
+    "Liberation Mono", Menlo, Courier, monospace;
+  --doc-text-color: #1f2328;
+  --doc-heading-color: #1f2328;
+  --doc-heading-weight: 650;
+  --doc-heading-tracking: -0.015em;
+  --doc-h1-border: 1px solid #eaeef2;
+  --doc-h2-border: 1px solid #eaeef2;
+  --doc-paragraph-spacing: 0.85em;
+  --doc-code-bg: #f6f8fa;
+  --doc-inline-code-bg: rgba(175, 184, 193, 0.22);
+  --doc-inline-code-color: #1f2328;
+  --doc-quote-border: #d0d7de;
+  --doc-quote-bg: rgba(246, 248, 250, 0.65);
+  --doc-quote-text: #59636e;
+  --alert-note-color: #0969da;
+  --alert-tip-color: #1a7f37;
+  --alert-important-color: #8250df;
+  --alert-warning-color: #9a6700;
+  --alert-caution-color: #cf222e;
+  --alert-note-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%230969da'%3E%3Cpath d='M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z'/%3E%3C/svg%3E");
+  --alert-tip-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%231a7f37'%3E%3Cpath d='M8 1.5c-2.363 0-4 1.69-4 3.75 0 .984.424 1.625.984 2.304l.214.253c.223.264.47.556.673.848.284.411.537.896.621 1.49a.75.75 0 0 1-1.484.211c-.04-.282-.163-.547-.37-.847a8.456 8.456 0 0 0-.542-.68c-.084-.1-.173-.205-.268-.32C3.201 7.75 2.5 6.766 2.5 5.25 2.5 2.31 4.863 0 8 0s5.5 2.31 5.5 5.25c0 1.516-.701 2.5-1.328 3.259-.095.115-.184.22-.268.319-.207.245-.383.453-.541.681-.208.3-.33.565-.37.847a.751.751 0 0 1-1.485-.212c.084-.593.337-1.078.621-1.489.203-.292.45-.584.673-.848.075-.088.147-.173.213-.253.561-.679.985-1.32.985-2.304 0-2.06-1.637-3.75-4-3.75ZM5.75 12h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM6 15.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z'/%3E%3C/svg%3E");
+  --alert-important-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%238250df'%3E%3Cpath d='M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v9.5A1.75 1.75 0 0 1 14.25 13H8.06l-2.573 2.573A1.458 1.458 0 0 1 3 14.543V13H1.75A1.75 1.75 0 0 1 0 11.25Zm1.75-.25a.25.25 0 0 0-.25.25v9.5c0 .138.112.25.25.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h6.5a.25.25 0 0 0 .25-.25v-9.5a.25.25 0 0 0-.25-.25Zm7 2.25v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 9a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z'/%3E%3C/svg%3E");
+  --alert-warning-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%239a6700'%3E%3Cpath d='M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z'/%3E%3C/svg%3E");
+  --alert-caution-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%23cf222e'%3E%3Cpath d='M4.47.22A.749.749 0 0 1 5 0h6c.199 0 .389.079.53.22l4.25 4.25c.141.14.22.331.22.53v6a.749.749 0 0 1-.22.53l-4.25 4.25A.749.749 0 0 1 11 16H5a.749.749 0 0 1-.53-.22L.22 11.53A.749.749 0 0 1 0 11V5c0-.199.079-.389.22-.53Zm.84 1.28L1.5 5.31v5.38l3.81 3.81h5.38l3.81-3.81V5.31L10.69 1.5ZM8 4a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 8 4Zm0 8a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z'/%3E%3C/svg%3E");
+  --doc-table-border: #d0d7de;
+  --doc-table-header-bg: #f6f8fa;
+  --doc-table-stripe: #fafbfc;
+  --doc-highlight-bg: #fff8c5;
+  --doc-highlight-text: #1f2328;
+  --doc-link-color: #0969da;
+  --doc-hr-color: #d8dee4;
+  --doc-selection-bg: rgba(9, 105, 218, 0.18);
+
+  /* Scrollbars */
+  --scrollbar-thumb: rgba(31, 35, 40, 0.18);
+  --scrollbar-thumb-hover: rgba(31, 35, 40, 0.34);
+
+  /* Syntax Highlighting (GitHub Light) */
+  --hljs-color: #24292f;
+  --hljs-comment: #57606a;
+  --hljs-keyword: #cf222e;
+  --hljs-string: #0a3069;
+  --hljs-number: #0550ae;
+  --hljs-title: #8250df;
+  --hljs-attr: #0550ae;
+  --hljs-variable: #953800;
+  --hljs-type: #953800;
+  --hljs-tag: #116329;
+  --hljs-meta: #0550ae;
+  --hljs-built-in: #953800;
+  --hljs-addition: #116329;
+  --hljs-addition-bg: #dafbe1;
+  --hljs-deletion: #82071e;
+  --hljs-deletion-bg: #ffebe9;
+}
+
+/* ==========================================================================
+   1. GITHUB — Crisp clean white, blue links, soft gray code blocks
+   ========================================================================== */
+:root[data-theme="github"],
+[data-theme="github"] {
+  color-scheme: light;
+
+  --bg-app: #f6f8fa;
+  --bg-sidebar: #f6f8fa;
+  --bg-editor: #ffffff;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-hover: rgba(31, 35, 40, 0.055);
+  --bg-active: rgba(9, 105, 218, 0.1);
+  --border-color: #d0d7de;
+  --border-subtle: #eaeef2;
+  --text-primary: #1f2328;
+  --text-secondary: #59636e;
+  --text-muted: #818b98;
+  --accent-color: #0969da;
+  --accent-soft: rgba(9, 105, 218, 0.12);
+  --danger-color: #cf222e;
+  --danger-soft: rgba(207, 34, 46, 0.1);
+  --success-color: #1a7f37;
+  --success-soft: rgba(26, 127, 55, 0.12);
+  --warning-color: #9a6700;
+  --warning-soft: rgba(154, 103, 0, 0.12);
+  --shadow-sm: 0 1px 2px rgba(31, 35, 40, 0.06);
+  --shadow-md: 0 6px 18px rgba(31, 35, 40, 0.1), 0 1px 3px rgba(31, 35, 40, 0.06);
+  --shadow-lg: 0 16px 40px rgba(31, 35, 40, 0.16), 0 2px 8px rgba(31, 35, 40, 0.08);
+  --focus-ring: 0 0 0 2px rgba(9, 105, 218, 0.35);
+
+  --doc-font-family: "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  --doc-heading-font: "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  --doc-mono-font: "JetBrains Mono", "Fira Code", "SFMono-Regular", Consolas,
+    "Liberation Mono", Menlo, Courier, monospace;
+  --doc-text-color: #1f2328;
+  --doc-heading-color: #1f2328;
+  --doc-heading-weight: 650;
+  --doc-heading-tracking: -0.015em;
+  --doc-h1-border: 1px solid #eaeef2;
+  --doc-h2-border: 1px solid #eaeef2;
+  --doc-paragraph-spacing: 0.85em;
+  --doc-code-bg: #f6f8fa;
+  --doc-inline-code-bg: rgba(175, 184, 193, 0.22);
+  --doc-inline-code-color: #1f2328;
+  --doc-quote-border: #d0d7de;
+  --doc-quote-bg: rgba(246, 248, 250, 0.65);
+  --doc-quote-text: #59636e;
+  --alert-note-color: #0969da;
+  --alert-tip-color: #1a7f37;
+  --alert-important-color: #8250df;
+  --alert-warning-color: #9a6700;
+  --alert-caution-color: #cf222e;
+  --alert-note-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%230969da'%3E%3Cpath d='M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z'/%3E%3C/svg%3E");
+  --alert-tip-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%231a7f37'%3E%3Cpath d='M8 1.5c-2.363 0-4 1.69-4 3.75 0 .984.424 1.625.984 2.304l.214.253c.223.264.47.556.673.848.284.411.537.896.621 1.49a.75.75 0 0 1-1.484.211c-.04-.282-.163-.547-.37-.847a8.456 8.456 0 0 0-.542-.68c-.084-.1-.173-.205-.268-.32C3.201 7.75 2.5 6.766 2.5 5.25 2.5 2.31 4.863 0 8 0s5.5 2.31 5.5 5.25c0 1.516-.701 2.5-1.328 3.259-.095.115-.184.22-.268.319-.207.245-.383.453-.541.681-.208.3-.33.565-.37.847a.751.751 0 0 1-1.485-.212c.084-.593.337-1.078.621-1.489.203-.292.45-.584.673-.848.075-.088.147-.173.213-.253.561-.679.985-1.32.985-2.304 0-2.06-1.637-3.75-4-3.75ZM5.75 12h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM6 15.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z'/%3E%3C/svg%3E");
+  --alert-important-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%238250df'%3E%3Cpath d='M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v9.5A1.75 1.75 0 0 1 14.25 13H8.06l-2.573 2.573A1.458 1.458 0 0 1 3 14.543V13H1.75A1.75 1.75 0 0 1 0 11.25Zm1.75-.25a.25.25 0 0 0-.25.25v9.5c0 .138.112.25.25.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h6.5a.25.25 0 0 0 .25-.25v-9.5a.25.25 0 0 0-.25-.25Zm7 2.25v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 9a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z'/%3E%3C/svg%3E");
+  --alert-warning-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%239a6700'%3E%3Cpath d='M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z'/%3E%3C/svg%3E");
+  --alert-caution-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%23cf222e'%3E%3Cpath d='M4.47.22A.749.749 0 0 1 5 0h6c.199 0 .389.079.53.22l4.25 4.25c.141.14.22.331.22.53v6a.749.749 0 0 1-.22.53l-4.25 4.25A.749.749 0 0 1 11 16H5a.749.749 0 0 1-.53-.22L.22 11.53A.749.749 0 0 1 0 11V5c0-.199.079-.389.22-.53Zm.84 1.28L1.5 5.31v5.38l3.81 3.81h5.38l3.81-3.81V5.31L10.69 1.5ZM8 4a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 8 4Zm0 8a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z'/%3E%3C/svg%3E");
+  --doc-table-border: #d0d7de;
+  --doc-table-header-bg: #f6f8fa;
+  --doc-table-stripe: #fafbfc;
+  --doc-highlight-bg: #fff8c5;
+  --doc-highlight-text: #1f2328;
+  --doc-link-color: #0969da;
+  --doc-hr-color: #d8dee4;
+  --doc-selection-bg: rgba(9, 105, 218, 0.18);
+
+  --scrollbar-thumb: rgba(31, 35, 40, 0.18);
+  --scrollbar-thumb-hover: rgba(31, 35, 40, 0.34);
+
+  --hljs-color: #24292f;
+  --hljs-comment: #57606a;
+  --hljs-keyword: #cf222e;
+  --hljs-string: #0a3069;
+  --hljs-number: #0550ae;
+  --hljs-title: #8250df;
+  --hljs-attr: #0550ae;
+  --hljs-variable: #953800;
+  --hljs-type: #953800;
+  --hljs-tag: #116329;
+  --hljs-meta: #0550ae;
+  --hljs-built-in: #953800;
+  --hljs-addition: #116329;
+  --hljs-addition-bg: #dafbe1;
+  --hljs-deletion: #82071e;
+  --hljs-deletion-bg: #ffebe9;
+}
+
+/* ==========================================================================
+   2. NEWSPRINT — Warm off-white paper (#f3f2ee), editorial serif typography
+   ========================================================================== */
+:root[data-theme="newsprint"],
+[data-theme="newsprint"] {
+  color-scheme: light;
+
+  --bg-app: #ebe9e2;
+  --bg-sidebar: #eae7df;
+  --bg-editor: #f3f2ee;
+  --bg-surface: #f7f6f2;
+  --bg-elevated: #fbfaf7;
+  --bg-hover: rgba(44, 41, 35, 0.06);
+  --bg-active: rgba(156, 61, 40, 0.12);
+  --border-color: #d5d1c6;
+  --border-subtle: #e4e1d8;
+  --text-primary: #1f1e1b;
+  --text-secondary: #58544b;
+  --text-muted: #888276;
+  --accent-color: #9c3d28;
+  --accent-soft: rgba(156, 61, 40, 0.12);
+  --danger-color: #b42318;
+  --danger-soft: rgba(180, 35, 24, 0.1);
+  --success-color: #2d6a4f;
+  --success-soft: rgba(45, 106, 79, 0.12);
+  --warning-color: #9a5b13;
+  --warning-soft: rgba(154, 91, 19, 0.12);
+  --shadow-sm: 0 1px 2px rgba(31, 30, 27, 0.06);
+  --shadow-md: 0 6px 18px rgba(31, 30, 27, 0.1), 0 1px 3px rgba(31, 30, 27, 0.06);
+  --shadow-lg: 0 16px 40px rgba(31, 30, 27, 0.16), 0 2px 8px rgba(31, 30, 27, 0.08);
+  --focus-ring: 0 0 0 2px rgba(156, 61, 40, 0.32);
+
+  --doc-font-family: "PT Serif", "Noto Serif SC", "Source Han Serif SC", "Songti SC",
+    Georgia, Cambria, "Times New Roman", serif;
+  --doc-heading-font: "Playfair Display", "PT Serif", "Noto Serif SC", "Songti SC",
+    Georgia, serif;
+  --doc-mono-font: "Courier Prime", "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+  --doc-text-color: #1f1e1b;
+  --doc-heading-color: #141311;
+  --doc-heading-weight: 700;
+  --doc-heading-tracking: -0.01em;
+  --doc-h1-border: 2px solid #2b2925;
+  --doc-h2-border: 1px solid #d5d1c6;
+  --doc-paragraph-spacing: 0.95em;
+  --doc-code-bg: #e8e5dc;
+  --doc-inline-code-bg: rgba(120, 112, 96, 0.15);
+  --doc-inline-code-color: #2f2c26;
+  --doc-quote-border: #8b8374;
+  --doc-quote-bg: rgba(232, 229, 220, 0.65);
+  --doc-quote-text: #4f4b42;
+  --doc-table-border: #cfc9bc;
+  --doc-table-header-bg: #e7e4da;
+  --doc-table-stripe: #eeece5;
+  --doc-highlight-bg: #f6e29c;
+  --doc-highlight-text: #1f1e1b;
+  --doc-link-color: #8f3522;
+  --doc-hr-color: #cfc9bc;
+  --doc-selection-bg: rgba(156, 61, 40, 0.18);
+
+  --scrollbar-thumb: rgba(44, 41, 35, 0.2);
+  --scrollbar-thumb-hover: rgba(44, 41, 35, 0.36);
+
+  --hljs-color: #2b2925;
+  --hljs-comment: #595347;
+  --hljs-keyword: #9c3d28;
+  --hljs-string: #2b614e;
+  --hljs-number: #7a4b13;
+  --hljs-title: #3b5882;
+  --hljs-attr: #7a4b13;
+  --hljs-variable: #8a3c1b;
+  --hljs-type: #69497a;
+  --hljs-tag: #2b614e;
+  --hljs-meta: #3b5882;
+  --hljs-built-in: #7a4b13;
+  --hljs-addition: #2b614e;
+  --hljs-addition-bg: rgba(43, 97, 78, 0.12);
+  --hljs-deletion: #9c2b23;
+  --hljs-deletion-bg: rgba(156, 43, 35, 0.12);
+}
+
+/* ==========================================================================
+   3. NIGHT — Deep slate/charcoal dark mode (#1e222a / #181a1f)
+   ========================================================================== */
+:root[data-theme="night"],
+[data-theme="night"] {
+  color-scheme: dark;
+
+  --bg-app: #181a1f;
+  --bg-sidebar: #181a1f;
+  --bg-editor: #1e222a;
+  --bg-surface: #232832;
+  --bg-elevated: #2b313e;
+  --bg-hover: rgba(216, 222, 233, 0.065);
+  --bg-active: rgba(97, 175, 239, 0.16);
+  --border-color: #323948;
+  --border-subtle: #272c37;
+  --text-primary: #d8dee9;
+  --text-secondary: #a2adbf;
+  --text-muted: #6c778b;
+  --accent-color: #61afef;
+  --accent-soft: rgba(97, 175, 239, 0.16);
+  --danger-color: #e06c75;
+  --danger-soft: rgba(224, 108, 117, 0.15);
+  --success-color: #98c379;
+  --success-soft: rgba(152, 195, 121, 0.15);
+  --warning-color: #e5c07b;
+  --warning-soft: rgba(229, 192, 123, 0.15);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.25);
+  --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.56), 0 4px 12px rgba(0, 0, 0, 0.35);
+  --focus-ring: 0 0 0 2px rgba(97, 175, 239, 0.4);
+
+  --doc-font-family: "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  --doc-heading-font: "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  --doc-mono-font: "JetBrains Mono", "Fira Code", "SFMono-Regular", Consolas, monospace;
+  --doc-text-color: #d8dee9;
+  --doc-heading-color: #eef2f7;
+  --doc-heading-weight: 650;
+  --doc-heading-tracking: -0.015em;
+  --doc-h1-border: 1px solid #2d3340;
+  --doc-h2-border: 1px solid #2d3340;
+  --doc-paragraph-spacing: 0.9em;
+  --doc-code-bg: #171a21;
+  --doc-inline-code-bg: rgba(130, 145, 170, 0.18);
+  --doc-inline-code-color: #e5c07b;
+  --doc-quote-border: #4d586e;
+  --doc-quote-bg: rgba(255, 255, 255, 0.03);
+  --doc-quote-text: #a2adbf;
+  --alert-note-color: #4493f8;
+  --alert-tip-color: #3fb950;
+  --alert-important-color: #ab7df8;
+  --alert-warning-color: #d29922;
+  --alert-caution-color: #f85149;
+  --alert-note-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%234493f8'%3E%3Cpath d='M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z'/%3E%3C/svg%3E");
+  --alert-tip-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%233fb950'%3E%3Cpath d='M8 1.5c-2.363 0-4 1.69-4 3.75 0 .984.424 1.625.984 2.304l.214.253c.223.264.47.556.673.848.284.411.537.896.621 1.49a.75.75 0 0 1-1.484.211c-.04-.282-.163-.547-.37-.847a8.456 8.456 0 0 0-.542-.68c-.084-.1-.173-.205-.268-.32C3.201 7.75 2.5 6.766 2.5 5.25 2.5 2.31 4.863 0 8 0s5.5 2.31 5.5 5.25c0 1.516-.701 2.5-1.328 3.259-.095.115-.184.22-.268.319-.207.245-.383.453-.541.681-.208.3-.33.565-.37.847a.751.751 0 0 1-1.485-.212c.084-.593.337-1.078.621-1.489.203-.292.45-.584.673-.848.075-.088.147-.173.213-.253.561-.679.985-1.32.985-2.304 0-2.06-1.637-3.75-4-3.75ZM5.75 12h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM6 15.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z'/%3E%3C/svg%3E");
+  --alert-important-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%23ab7df8'%3E%3Cpath d='M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v9.5A1.75 1.75 0 0 1 14.25 13H8.06l-2.573 2.573A1.458 1.458 0 0 1 3 14.543V13H1.75A1.75 1.75 0 0 1 0 11.25Zm1.75-.25a.25.25 0 0 0-.25.25v9.5c0 .138.112.25.25.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h6.5a.25.25 0 0 0 .25-.25v-9.5a.25.25 0 0 0-.25-.25Zm7 2.25v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 9a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z'/%3E%3C/svg%3E");
+  --alert-warning-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%23d29922'%3E%3Cpath d='M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z'/%3E%3C/svg%3E");
+  --alert-caution-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%23f85149'%3E%3Cpath d='M4.47.22A.749.749 0 0 1 5 0h6c.199 0 .389.079.53.22l4.25 4.25c.141.14.22.331.22.53v6a.749.749 0 0 1-.22.53l-4.25 4.25A.749.749 0 0 1 11 16H5a.749.749 0 0 1-.53-.22L.22 11.53A.749.749 0 0 1 0 11V5c0-.199.079-.389.22-.53Zm.84 1.28L1.5 5.31v5.38l3.81 3.81h5.38l3.81-3.81V5.31L10.69 1.5ZM8 4a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 8 4Zm0 8a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z'/%3E%3C/svg%3E");
+  --doc-table-border: #343b4a;
+  --doc-table-header-bg: #252a35;
+  --doc-table-stripe: rgba(255, 255, 255, 0.025);
+  --doc-highlight-bg: rgba(229, 192, 123, 0.28);
+  --doc-highlight-text: #f3f6fc;
+  --doc-link-color: #6eb7f5;
+  --doc-hr-color: #323948;
+  --doc-selection-bg: rgba(97, 175, 239, 0.26);
+
+  --scrollbar-thumb: rgba(216, 222, 233, 0.18);
+  --scrollbar-thumb-hover: rgba(216, 222, 233, 0.34);
+
+  /* Syntax Highlighting (One Dark / Night) */
+  --hljs-color: #abb2bf;
+  --hljs-comment: #8894a8;
+  --hljs-keyword: #c678dd;
+  --hljs-string: #98c379;
+  --hljs-number: #d19a66;
+  --hljs-title: #61afef;
+  --hljs-attr: #d19a66;
+  --hljs-variable: #e06c75;
+  --hljs-type: #e5c07b;
+  --hljs-tag: #e06c75;
+  --hljs-meta: #56b6c2;
+  --hljs-built-in: #e5c07b;
+  --hljs-addition: #98c379;
+  --hljs-addition-bg: rgba(152, 195, 121, 0.14);
+  --hljs-deletion: #e06c75;
+  --hljs-deletion-bg: rgba(224, 108, 117, 0.14);
+}
+
+/* ==========================================================================
+   4. PIXYLL — Spacious bright minimalist typography, teal/blue accents
+   ========================================================================== */
+:root[data-theme="pixyll"],
+[data-theme="pixyll"] {
+  color-scheme: light;
+
+  --bg-app: #f7fafb;
+  --bg-sidebar: #f5f9fa;
+  --bg-editor: #ffffff;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-hover: rgba(11, 123, 138, 0.06);
+  --bg-active: rgba(11, 123, 138, 0.12);
+  --border-color: #dbe5e8;
+  --border-subtle: #eaf0f2;
+  --text-primary: #273036;
+  --text-secondary: #5a6870;
+  --text-muted: #8a99a2;
+  --accent-color: #0b7b8a;
+  --accent-soft: rgba(11, 123, 138, 0.12);
+  --danger-color: #d14343;
+  --danger-soft: rgba(209, 67, 67, 0.1);
+  --success-color: #13795b;
+  --success-soft: rgba(19, 121, 91, 0.12);
+  --warning-color: #a16207;
+  --warning-soft: rgba(161, 98, 7, 0.12);
+  --shadow-sm: 0 1px 2px rgba(39, 48, 54, 0.05);
+  --shadow-md: 0 8px 22px rgba(39, 48, 54, 0.08), 0 1px 3px rgba(39, 48, 54, 0.05);
+  --shadow-lg: 0 18px 44px rgba(39, 48, 54, 0.14), 0 3px 10px rgba(39, 48, 54, 0.07);
+  --focus-ring: 0 0 0 2px rgba(11, 123, 138, 0.34);
+
+  --doc-font-family: "Merriweather", "Noto Serif SC", "PingFang SC", Georgia, serif;
+  --doc-heading-font: "Lato", "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+  --doc-mono-font: "JetBrains Mono", "Fira Code", "SFMono-Regular", Consolas, monospace;
+  --doc-text-color: #2f383e;
+  --doc-heading-color: #1b2429;
+  --doc-heading-weight: 700;
+  --doc-heading-tracking: -0.02em;
+  --doc-h1-border: 1px solid #e4edf0;
+  --doc-h2-border: 1px solid #edf3f5;
+  --doc-paragraph-spacing: 1.15em;
+  --doc-code-bg: #f4f8f9;
+  --doc-inline-code-bg: rgba(11, 123, 138, 0.09);
+  --doc-inline-code-color: #095c68;
+  --doc-quote-border: #0b7b8a;
+  --doc-quote-bg: #f4fafb;
+  --doc-quote-text: #4c5b63;
+  --doc-table-border: #dce6e9;
+  --doc-table-header-bg: #f2f7f9;
+  --doc-table-stripe: #f9fcfd;
+  --doc-highlight-bg: #cef3f0;
+  --doc-highlight-text: #1b2429;
+  --doc-link-color: #0277bd;
+  --doc-hr-color: #dce6e9;
+  --doc-selection-bg: rgba(11, 123, 138, 0.18);
+
+  --scrollbar-thumb: rgba(39, 48, 54, 0.16);
+  --scrollbar-thumb-hover: rgba(39, 48, 54, 0.32);
+
+  --hljs-color: #273036;
+  --hljs-comment: #4f5e68;
+  --hljs-keyword: #0b7b8a;
+  --hljs-string: #157a55;
+  --hljs-number: #b45309;
+  --hljs-title: #0369a1;
+  --hljs-attr: #0f766e;
+  --hljs-variable: #be4b3b;
+  --hljs-type: #7c3aed;
+  --hljs-tag: #157a55;
+  --hljs-meta: #0369a1;
+  --hljs-built-in: #b45309;
+  --hljs-addition: #157a55;
+  --hljs-addition-bg: #e6f7f0;
+  --hljs-deletion: #c53030;
+  --hljs-deletion-bg: #fdecec;
+}
+
+/* ==========================================================================
+   5. WHITEY — Crisp high-contrast paper-white, refined serif/sans pairing
+   ========================================================================== */
+:root[data-theme="whitey"],
+[data-theme="whitey"] {
+  color-scheme: light;
+
+  --bg-app: #fafafa;
+  --bg-sidebar: #f9f9fa;
+  --bg-editor: #ffffff;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-hover: rgba(24, 24, 27, 0.048);
+  --bg-active: rgba(47, 111, 159, 0.1);
+  --border-color: #e4e4e7;
+  --border-subtle: #efefef;
+  --text-primary: #18181b;
+  --text-secondary: #52525b;
+  --text-muted: #8a8a95;
+  --accent-color: #2f6f9f;
+  --accent-soft: rgba(47, 111, 159, 0.11);
+  --danger-color: #c92a2a;
+  --danger-soft: rgba(201, 42, 42, 0.1);
+  --success-color: #2b8a3e;
+  --success-soft: rgba(43, 138, 62, 0.11);
+  --warning-color: #b45309;
+  --warning-soft: rgba(180, 83, 9, 0.11);
+  --shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.045);
+  --shadow-md: 0 6px 18px rgba(24, 24, 27, 0.08), 0 1px 3px rgba(24, 24, 27, 0.045);
+  --shadow-lg: 0 18px 42px rgba(24, 24, 27, 0.14), 0 3px 10px rgba(24, 24, 27, 0.06);
+  --focus-ring: 0 0 0 2px rgba(47, 111, 159, 0.32);
+
+  --doc-font-family: "Open Sans", "PingFang SC", "Microsoft YaHei", -apple-system,
+    BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  --doc-heading-font: "Playfair Display", "Noto Serif SC", "Songti SC", Georgia, serif;
+  --doc-mono-font: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+  --doc-text-color: #202024;
+  --doc-heading-color: #111114;
+  --doc-heading-weight: 700;
+  --doc-heading-tracking: -0.015em;
+  --doc-h1-border: 1px solid #e4e4e7;
+  --doc-h2-border: 1px solid #efefef;
+  --doc-paragraph-spacing: 0.9em;
+  --doc-code-bg: #f7f7f8;
+  --doc-inline-code-bg: #f2f2f5;
+  --doc-inline-code-color: #27272a;
+  --doc-quote-border: #d4d4d8;
+  --doc-quote-bg: #fafafa;
+  --doc-quote-text: #52525b;
+  --doc-table-border: #e4e4e7;
+  --doc-table-header-bg: #f7f7f8;
+  --doc-table-stripe: #fcfcfd;
+  --doc-highlight-bg: #fef08a;
+  --doc-highlight-text: #18181b;
+  --doc-link-color: #2f6f9f;
+  --doc-hr-color: #e4e4e7;
+  --doc-selection-bg: rgba(47, 111, 159, 0.18);
+
+  --scrollbar-thumb: rgba(24, 24, 27, 0.15);
+  --scrollbar-thumb-hover: rgba(24, 24, 27, 0.3);
+
+  --hljs-color: #27272a;
+  --hljs-comment: #575760;
+  --hljs-keyword: #9d174d;
+  --hljs-string: #166534;
+  --hljs-number: #b45309;
+  --hljs-title: #1d4ed8;
+  --hljs-attr: #0f766e;
+  --hljs-variable: #9a3412;
+  --hljs-type: #6d28d9;
+  --hljs-tag: #166534;
+  --hljs-meta: #1d4ed8;
+  --hljs-built-in: #b45309;
+  --hljs-addition: #166534;
+  --hljs-addition-bg: #dcfce7;
+  --hljs-deletion: #991b1b;
+  --hljs-deletion-bg: #fee2e2;
+}
+
+/* ==========================================================================
+   6. GOTHIC — Dark charcoal-violet/slate contrast theme, sharp hierarchy
+   ========================================================================== */
+:root[data-theme="gothic"],
+[data-theme="gothic"] {
+  color-scheme: dark;
+
+  --bg-app: #16151d;
+  --bg-sidebar: #191822;
+  --bg-editor: #1f1e29;
+  --bg-surface: #272534;
+  --bg-elevated: #302e40;
+  --bg-hover: rgba(226, 222, 244, 0.065);
+  --bg-active: rgba(167, 139, 250, 0.18);
+  --border-color: #38354a;
+  --border-subtle: #2b293a;
+  --text-primary: #e6e3f0;
+  --text-secondary: #aca7c4;
+  --text-muted: #75708f;
+  --accent-color: #a78bfa;
+  --accent-soft: rgba(167, 139, 250, 0.18);
+  --danger-color: #f47280;
+  --danger-soft: rgba(244, 114, 128, 0.16);
+  --success-color: #7ee787;
+  --success-soft: rgba(126, 231, 135, 0.15);
+  --warning-color: #f0c674;
+  --warning-soft: rgba(240, 198, 116, 0.16);
+  --shadow-sm: 0 1px 3px rgba(8, 7, 14, 0.34);
+  --shadow-md: 0 8px 24px rgba(8, 7, 14, 0.48), 0 2px 6px rgba(8, 7, 14, 0.3);
+  --shadow-lg: 0 22px 54px rgba(8, 7, 14, 0.62), 0 4px 12px rgba(8, 7, 14, 0.4);
+  --focus-ring: 0 0 0 2px rgba(167, 139, 250, 0.44);
+
+  --doc-font-family: "Inter", "PingFang SC", "Microsoft YaHei", -apple-system,
+    BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --doc-heading-font: "Avenir Next", "Montserrat", "PingFang SC", "Microsoft YaHei",
+    -apple-system, BlinkMacSystemFont, sans-serif;
+  --doc-mono-font: "JetBrains Mono", "Fira Code", "SFMono-Regular", Consolas, monospace;
+  --doc-text-color: #e4e1ef;
+  --doc-heading-color: #f5f3ff;
+  --doc-heading-weight: 700;
+  --doc-heading-tracking: -0.02em;
+  --doc-h1-border: 1px solid #3c3852;
+  --doc-h2-border: 1px solid #312e43;
+  --doc-paragraph-spacing: 0.9em;
+  --doc-code-bg: #171620;
+  --doc-inline-code-bg: rgba(167, 139, 250, 0.15);
+  --doc-inline-code-color: #d8c7ff;
+  --doc-quote-border: #8b6fd6;
+  --doc-quote-bg: rgba(167, 139, 250, 0.07);
+  --doc-quote-text: #b7b1ce;
+  --alert-note-color: #4493f8;
+  --alert-tip-color: #3fb950;
+  --alert-important-color: #ab7df8;
+  --alert-warning-color: #d29922;
+  --alert-caution-color: #f85149;
+  --alert-note-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%234493f8'%3E%3Cpath d='M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z'/%3E%3C/svg%3E");
+  --alert-tip-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%233fb950'%3E%3Cpath d='M8 1.5c-2.363 0-4 1.69-4 3.75 0 .984.424 1.625.984 2.304l.214.253c.223.264.47.556.673.848.284.411.537.896.621 1.49a.75.75 0 0 1-1.484.211c-.04-.282-.163-.547-.37-.847a8.456 8.456 0 0 0-.542-.68c-.084-.1-.173-.205-.268-.32C3.201 7.75 2.5 6.766 2.5 5.25 2.5 2.31 4.863 0 8 0s5.5 2.31 5.5 5.25c0 1.516-.701 2.5-1.328 3.259-.095.115-.184.22-.268.319-.207.245-.383.453-.541.681-.208.3-.33.565-.37.847a.751.751 0 0 1-1.485-.212c.084-.593.337-1.078.621-1.489.203-.292.45-.584.673-.848.075-.088.147-.173.213-.253.561-.679.985-1.32.985-2.304 0-2.06-1.637-3.75-4-3.75ZM5.75 12h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM6 15.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z'/%3E%3C/svg%3E");
+  --alert-important-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%23ab7df8'%3E%3Cpath d='M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v9.5A1.75 1.75 0 0 1 14.25 13H8.06l-2.573 2.573A1.458 1.458 0 0 1 3 14.543V13H1.75A1.75 1.75 0 0 1 0 11.25Zm1.75-.25a.25.25 0 0 0-.25.25v9.5c0 .138.112.25.25.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h6.5a.25.25 0 0 0 .25-.25v-9.5a.25.25 0 0 0-.25-.25Zm7 2.25v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 9a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z'/%3E%3C/svg%3E");
+  --alert-warning-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%23d29922'%3E%3Cpath d='M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z'/%3E%3C/svg%3E");
+  --alert-caution-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' width='16' height='16' fill='%23f85149'%3E%3Cpath d='M4.47.22A.749.749 0 0 1 5 0h6c.199 0 .389.079.53.22l4.25 4.25c.141.14.22.331.22.53v6a.749.749 0 0 1-.22.53l-4.25 4.25A.749.749 0 0 1 11 16H5a.749.749 0 0 1-.53-.22L.22 11.53A.749.749 0 0 1 0 11V5c0-.199.079-.389.22-.53Zm.84 1.28L1.5 5.31v5.38l3.81 3.81h5.38l3.81-3.81V5.31L10.69 1.5ZM8 4a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 8 4Zm0 8a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z'/%3E%3C/svg%3E");
+  --doc-table-border: #3a364d;
+  --doc-table-header-bg: #292737;
+  --doc-table-stripe: rgba(255, 255, 255, 0.025);
+  --doc-highlight-bg: rgba(167, 139, 250, 0.28);
+  --doc-highlight-text: #faf8ff;
+  --doc-link-color: #b79eff;
+  --doc-hr-color: #38354a;
+  --doc-selection-bg: rgba(167, 139, 250, 0.28);
+
+  --scrollbar-thumb: rgba(226, 222, 244, 0.2);
+  --scrollbar-thumb-hover: rgba(226, 222, 244, 0.36);
+
+  /* Syntax Highlighting (Gothic Charcoal-Violet) */
+  --hljs-color: #d8d4e8;
+  --hljs-comment: #928caf;
+  --hljs-keyword: #c4a7ff;
+  --hljs-string: #9ee493;
+  --hljs-number: #f5b971;
+  --hljs-title: #82aaff;
+  --hljs-attr: #f5b971;
+  --hljs-variable: #ff859d;
+  --hljs-type: #ffcb6b;
+  --hljs-tag: #ff859d;
+  --hljs-meta: #7ad7d7;
+  --hljs-built-in: #ffcb6b;
+  --hljs-addition: #9ee493;
+  --hljs-addition-bg: rgba(158, 228, 147, 0.14);
+  --hljs-deletion: #ff859d;
+  --hljs-deletion-bg: rgba(255, 133, 157, 0.14);
+}
