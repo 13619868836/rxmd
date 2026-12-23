@@ -55,22 +55,52 @@ jobs:
       - name: Build renderer
         run: npm run build
 
-      - name: Package & publish Windows release
-        if: github.ref_type == 'tag' || inputs.publish_release == true
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-          EP_DRAFT: 'false'
-          EP_PRE_RELEASE: 'false'
-        run: npx electron-builder --win --publish always
-
-      - name: Package Windows artifacts (without publishing release)
-        if: github.ref_type != 'tag' && inputs.publish_release == false
+      - name: Package Windows installers
         shell: pwsh
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npx electron-builder --win --publish never
+
+      - name: Verify release assets exist
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          $required = @(
+            "release/Rxmd-Setup-$version.exe",
+            "release/Rxmd-Setup-$version.exe.blockmap",
+            "release/Rxmd-$version-portable.exe",
+            "release/latest.yml"
+          )
+          foreach ($file in $required) {
+            if (-not (Test-Path $file)) {
+              Write-Error "Missing expected release asset: $file"
+              exit 1
+            }
+          }
+          Write-Host "All expected release assets verified for v$version."
+
+      - name: Publish single GitHub Release
+        if: github.ref_type == 'tag' || inputs.publish_release == true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "v$version" }
+          $assets = @(
+            "release/Rxmd-Setup-$version.exe",
+            "release/Rxmd-Setup-$version.exe.blockmap",
+            "release/Rxmd-$version-portable.exe",
+            "release/latest.yml"
+          )
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release $tag already exists; uploading assets with --clobber..."
+            gh release upload $tag @assets --clobber
+          } else {
+            Write-Host "Creating single release $tag with all assets..."
+            gh release create $tag @assets --title $tag --generate-notes --latest
+          }
 
       - name: Upload workflow artifacts (dry run)
         if: github.ref_type != 'tag' && inputs.publish_release == false
