@@ -1,6 +1,6 @@
 {
   "name": "rxmd",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "Typora-inspired React 18 + TypeScript + Vite + Electron Markdown editor with diagrams, math, and interactive drawing whiteboard",
   "author": "Rxmd",

@@ -8,6 +8,7 @@ const {
   ipcMain,
   nativeImage,
   protocol,
+  screen,
   shell,
 } = require('electron');
 const fs = require('fs');
@@ -20,6 +21,8 @@ const MENU_ACTION_CHANNEL = 'typora:menu-action';
 const OPEN_PATH_CHANNEL = 'typora:open-path';
 const REQUEST_WINDOW_CLOSE_CHANNEL = 'typora:request-window-close';
 const UPDATE_STATE_CHANNEL = 'typora:update-state';
+const MEDIA_PREVIEW_DATA_CHANNEL = 'typora:media-preview-data';
+const MEDIA_PREVIEW_READY_CHANNEL = 'typora:media-preview-ready';
 const DEFAULT_DEV_SERVER_URL = 'http://localhost:5173';
 const GITHUB_REPO_RELEASES_URL = 'https://github.com/13619868836/rxmd/releases';
 const GITHUB_LATEST_RELEASE_URL = `${GITHUB_REPO_RELEASES_URL}/latest`;
@@ -54,6 +57,11 @@ protocol.registerSchemesAsPrivileged([
 
 /** @type {BrowserWindow | null} */
 let mainWindow = null;
+/** @type {BrowserWindow | null} */
+let mediaPreviewWindow = null;
+/** @type {Record<string, unknown> | null} */
+let latestMediaPreviewPayload = null;
+let mediaPreviewReady = false;
 /** @type {string | null} */
 let pendingLaunchPath = null;
 let rendererConsumedLaunchPath = false;
@@ -1193,11 +1201,33 @@ function checkUrlReachable(targetUrl, timeoutMs = 600) {
   });
 }
 
-async function loadWindowContent(win) {
+async function loadWindowContent(win, options = {}) {
   const distIndexPath = path.join(__dirname, '..', 'dist', 'index.html');
   const explicitDevUrl = process.env.VITE_DEV_SERVER_URL;
   const shouldTryDev = Boolean(explicitDevUrl) || !app.isPackaged;
   const devUrl = explicitDevUrl || DEFAULT_DEV_SERVER_URL;
+  const query =
+    options && options.query && typeof options.query === 'object'
+      ? options.query
+      : null;
+
+  const buildDevTargetUrl = () => {
+    if (!query) return devUrl;
+    try {
+      const parsed = new URL(devUrl);
+      for (const [key, value] of Object.entries(query)) {
+        if (value !== undefined && value !== null) {
+          parsed.searchParams.set(key, String(value));
+        }
+      }
+      return parsed.toString();
+    } catch {
+      return devUrl;
+    }
+  };
+
+  const devTargetUrl = buildDevTargetUrl();
+  const loadFileOptions = query ? { query } : undefined;
 
   if (shouldTryDev) {
     const reachable = explicitDevUrl ? true : await checkUrlReachable(devUrl);
@@ -1206,11 +1236,11 @@ async function loadWindowContent(win) {
       win.webContents.once('did-fail-load', () => {
         if (!fellBack && !win.isDestroyed() && fs.existsSync(distIndexPath)) {
           fellBack = true;
-          win.loadFile(distIndexPath).catch(() => {});
+          win.loadFile(distIndexPath, loadFileOptions).catch(() => {});
         }
       });
       try {
-        await win.loadURL(devUrl);
+        await win.loadURL(devTargetUrl);
         return;
       } catch {
         // Fallback to dist/index.html below
@@ -1219,12 +1249,12 @@ async function loadWindowContent(win) {
   }
 
   if (fs.existsSync(distIndexPath)) {
-    await win.loadFile(distIndexPath);
+    await win.loadFile(distIndexPath, loadFileOptions);
     return;
   }
 
   // Last-resort attempt on devUrl if dist does not exist yet
-  await win.loadURL(devUrl).catch(() => {});
+  await win.loadURL(devTargetUrl).catch(() => {});
 }
 
 function attachNonMacKeyboardShortcuts(win) {
@@ -1261,6 +1291,183 @@ function attachNonMacKeyboardShortcuts(win) {
     // (Ctrl+N/O/S/F/H/,///F8/F9, etc.) pass straight through to Chromium and
     // the renderer window keydown listeners without a native menu bar.
   });
+}
+
+function computeMediaPreviewBounds() {
+  const anchorBounds =
+    mainWindow && !mainWindow.isDestroyed()
+      ? mainWindow.getBounds()
+      : undefined;
+  const display = anchorBounds
+    ? screen.getDisplayMatching(anchorBounds)
+    : screen.getPrimaryDisplay();
+  const workArea = display.workArea;
+  const targetW = Math.min(1600, Math.round(workArea.width * 0.88));
+  const targetH = Math.min(1000, Math.round(workArea.height * 0.86));
+  const width = Math.min(
+    workArea.width,
+    Math.max(Math.min(640, workArea.width), targetW)
+  );
+  const height = Math.min(
+    workArea.height,
+    Math.max(Math.min(480, workArea.height), targetH)
+  );
+  const x = Math.round(workArea.x + (workArea.width - width) / 2);
+  const y = Math.round(workArea.y + (workArea.height - height) / 2);
+  return { x, y, width, height, workArea };
+}
+
+function normalizeMediaPreviewPayload(rawPayload) {
+  if (!rawPayload || typeof rawPayload !== 'object') {
+    return null;
+  }
+  const kind = rawPayload.kind;
+  const title =
+    typeof rawPayload.title === 'string' && rawPayload.title.trim()
+      ? rawPayload.title.trim().slice(0, 200)
+      : undefined;
+  const languageCode =
+    rawPayload.languageCode === 'en-US' ? 'en-US' : 'zh-CN';
+  const isDarkTheme = Boolean(rawPayload.isDarkTheme);
+  const theme =
+    typeof rawPayload.theme === 'string' && /^[a-z0-9-]+$/i.test(rawPayload.theme)
+      ? rawPayload.theme
+      : undefined;
+
+  if (kind === 'svg') {
+    if (typeof rawPayload.svgMarkup !== 'string' || !rawPayload.svgMarkup.trim()) {
+      return null;
+    }
+    const fileStem =
+      typeof rawPayload.fileStem === 'string' && rawPayload.fileStem.trim()
+        ? rawPayload.fileStem.trim().slice(0, 120)
+        : undefined;
+    return {
+      kind: 'svg',
+      svgMarkup: rawPayload.svgMarkup,
+      ...(title ? { title } : {}),
+      ...(fileStem ? { fileStem } : {}),
+      languageCode,
+      isDarkTheme,
+      ...(theme ? { theme } : {}),
+    };
+  }
+
+  if (kind === 'image') {
+    if (typeof rawPayload.src !== 'string' || !rawPayload.src.trim()) {
+      return null;
+    }
+    return {
+      kind: 'image',
+      src: rawPayload.src,
+      ...(typeof rawPayload.alt === 'string' ? { alt: rawPayload.alt } : {}),
+      ...(typeof rawPayload.rawSrc === 'string' ? { rawSrc: rawPayload.rawSrc } : {}),
+      ...(title ? { title } : {}),
+      languageCode,
+      isDarkTheme,
+      ...(theme ? { theme } : {}),
+    };
+  }
+
+  return null;
+}
+
+function resolvePreviewWindowTitle(payload) {
+  if (payload.title) return payload.title;
+  if (payload.kind === 'image') {
+    return (
+      (payload.alt && payload.alt.trim()) ||
+      (payload.rawSrc && payload.rawSrc.trim()) ||
+      (payload.languageCode === 'en-US' ? 'Image Preview' : '图片预览')
+    );
+  }
+  return payload.languageCode === 'en-US' ? 'Diagram Preview' : '图表预览';
+}
+
+function openOrUpdateMediaPreview(payload) {
+  latestMediaPreviewPayload = payload;
+  const bgColor = payload.isDarkTheme ? '#1e222a' : '#ffffff';
+  const winTitle = resolvePreviewWindowTitle(payload);
+
+  if (mediaPreviewWindow && !mediaPreviewWindow.isDestroyed()) {
+    mediaPreviewWindow.setBackgroundColor(bgColor);
+    mediaPreviewWindow.setTitle(winTitle);
+    if (mediaPreviewReady) {
+      mediaPreviewWindow.webContents.send(
+        MEDIA_PREVIEW_DATA_CHANNEL,
+        latestMediaPreviewPayload
+      );
+    }
+    if (mediaPreviewWindow.isMinimized()) {
+      mediaPreviewWindow.restore();
+    }
+    mediaPreviewWindow.show();
+    mediaPreviewWindow.focus();
+    return { ok: true };
+  }
+
+  const { x, y, width, height, workArea } = computeMediaPreviewBounds();
+  const isMac = process.platform === 'darwin';
+  const windowIcon = resolveWindowIcon();
+  mediaPreviewReady = false;
+
+  const previewWin = new BrowserWindow({
+    x,
+    y,
+    width,
+    height,
+    minWidth: Math.min(520, workArea.width),
+    minHeight: Math.min(360, workArea.height),
+    title: winTitle,
+    icon: windowIcon,
+    backgroundColor: bgColor,
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      spellcheck: false,
+    },
+  });
+
+  mediaPreviewWindow = previewWin;
+
+  if (!isMac) {
+    previewWin.setMenuBarVisibility(false);
+    attachNonMacKeyboardShortcuts(previewWin);
+  }
+
+  previewWin.once('ready-to-show', () => {
+    if (!previewWin.isDestroyed()) {
+      previewWin.show();
+      previewWin.focus();
+    }
+  });
+
+  previewWin.on('closed', () => {
+    if (mediaPreviewWindow === previewWin) {
+      mediaPreviewWindow = null;
+      mediaPreviewReady = false;
+      latestMediaPreviewPayload = null;
+    }
+  });
+
+  previewWin.webContents.on('will-navigate', (event, targetUrl) => {
+    const currentUrl = previewWin.webContents.getURL();
+    if (currentUrl && targetUrl === currentUrl) {
+      return;
+    }
+    event.preventDefault();
+  });
+
+  previewWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+
+  loadWindowContent(previewWin, { query: { view: 'media-preview' } }).catch(
+    () => {}
+  );
+  return { ok: true };
 }
 
 function createMainWindow() {
@@ -1324,6 +1531,9 @@ function createMainWindow() {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    if (mediaPreviewWindow && !mediaPreviewWindow.isDestroyed()) {
+      mediaPreviewWindow.destroy();
+    }
   });
 
   mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
@@ -2119,6 +2329,37 @@ function registerIpcHandlers() {
       return true;
     } catch {
       return false;
+    }
+  });
+
+  ipcMain.handle('typora:open-media-preview', async (_event, rawPayload) => {
+    const payload = normalizeMediaPreviewPayload(rawPayload);
+    if (!payload) {
+      return { ok: false, error: 'Invalid media preview payload' };
+    }
+    try {
+      return openOrUpdateMediaPreview(payload);
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  });
+
+  ipcMain.on(MEDIA_PREVIEW_READY_CHANNEL, (event) => {
+    if (
+      mediaPreviewWindow &&
+      !mediaPreviewWindow.isDestroyed() &&
+      event.sender === mediaPreviewWindow.webContents
+    ) {
+      mediaPreviewReady = true;
+      if (latestMediaPreviewPayload) {
+        event.sender.send(
+          MEDIA_PREVIEW_DATA_CHANNEL,
+          latestMediaPreviewPayload
+        );
+      }
     }
   });
 }

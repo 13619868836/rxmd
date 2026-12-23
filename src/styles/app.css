@@ -2437,3 +2437,25 @@ textarea:focus-visible,
     grid-template-columns: 1fr;
   }
 }
+
+.media-preview-window-empty {
+  width: 100vw;
+  height: 100vh;
+  background-color: var(--bg-editor);
+}
+
+.media-lightbox-backdrop.media-lightbox-backdrop--standalone {
+  padding: 0;
+  background-color: var(--bg-editor);
+  backdrop-filter: none;
+  animation: none;
+}
+
+.media-lightbox-dialog.media-lightbox-dialog--standalone {
+  width: 100vw;
+  height: 100vh;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
+}

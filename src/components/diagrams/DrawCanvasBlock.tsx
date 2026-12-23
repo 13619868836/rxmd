@@ -2243,6 +2243,7 @@ export const DrawCanvasBlock: React.FC<DrawCanvasBlockProps> = ({
         kind="svg"
         svgMarkup={lightboxSvgMarkup}
         title={t.draw.title}
+        fileStem="typora-whiteboard"
         languageCode={languageCode}
         isDarkTheme={isDarkTheme}
         onCopyPng={handleCopyPng}

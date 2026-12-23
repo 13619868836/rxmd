@@ -1261,6 +1261,7 @@ export const MermaidDiagramBlock: React.FC<MermaidDiagramBlockProps> = ({
         kind="svg"
         svgMarkup={svgMarkup}
         title={badgeText}
+        fileStem={exportFileStem}
         languageCode={languageCode}
         isDarkTheme={isDarkTheme}
         onCopyPng={handleCopyPng}

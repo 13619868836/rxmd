@@ -290,6 +290,27 @@ export interface OpenLinkTargetResult {
   error?: string;
 }
 
+export type MediaPreviewPayload =
+  | {
+      kind: 'svg';
+      svgMarkup: string;
+      title?: string;
+      fileStem?: string;
+      languageCode?: LanguageCode;
+      isDarkTheme?: boolean;
+      theme?: ThemeId;
+    }
+  | {
+      kind: 'image';
+      src: string;
+      alt?: string;
+      rawSrc?: string;
+      title?: string;
+      languageCode?: LanguageCode;
+      isDarkTheme?: boolean;
+      theme?: ThemeId;
+    };
+
 export interface ElectronAPI {
   openFile: () => Promise<ElectronFileResult | null>;
   openFolder: () => Promise<ElectronFolderResult | null>;
@@ -331,6 +352,13 @@ export interface ElectronAPI {
   getUpdateState?: () => Promise<UpdateState>;
   openExternalUrl?: (url: string) => Promise<boolean>;
   onUpdateState?: (callback: (state: UpdateState) => void) => () => void;
+  openMediaPreview?: (
+    payload: MediaPreviewPayload
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onMediaPreviewData?: (
+    callback: (payload: MediaPreviewPayload) => void
+  ) => () => void;
+  notifyMediaPreviewReady?: () => void;
 }
 
 export type DiagramEngine = 'mermaid' | 'draw' | 'flow' | 'sequence';

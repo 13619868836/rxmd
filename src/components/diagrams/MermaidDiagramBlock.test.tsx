@@ -13,10 +13,15 @@ import {
 } from './MermaidDiagramBlock';
 import { DrawCanvasBlock } from './DrawCanvasBlock';
 import { MediaLightbox } from '../common/MediaLightbox';
+import { MediaPreviewWindow } from '../common/MediaPreviewWindow';
 import { ImageNode } from '../../extensions/ImageNode';
 import { buildStandaloneHtml } from '../../services/exportService';
 import { getMessages } from '../../utils/i18n';
-import type { LanguageCode } from '../../types/typora';
+import type {
+  ElectronAPI,
+  LanguageCode,
+  MediaPreviewPayload,
+} from '../../types/typora';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -1497,6 +1502,185 @@ describe('CodeSourceEditor & diagram source caret tracking', () => {
     } finally {
       proseMirror.remove();
       triggerBtn.remove();
+    }
+  });
+
+  it('delegates MediaLightbox to Electron standalone preview window when openMediaPreview is available, and falls back to portal on failure', async () => {
+    const openMediaPreview = vi.fn().mockResolvedValue({ ok: true });
+    const onClose = vi.fn();
+    document.documentElement.setAttribute('data-theme', 'night');
+    window.electronAPI = { openMediaPreview } as unknown as ElectronAPI;
+
+    try {
+      await act(async () => {
+        root.render(
+          <MediaLightbox
+            isOpen={true}
+            kind="svg"
+            title="Architecture Diagram"
+            fileStem="typora-flowchart"
+            svgMarkup={SAMPLE_FLOW_SVG}
+            languageCode="zh-CN"
+            isDarkTheme={true}
+            onClose={onClose}
+          />
+        );
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(openMediaPreview).toHaveBeenCalledTimes(1);
+      expect(openMediaPreview).toHaveBeenCalledWith({
+        kind: 'svg',
+        svgMarkup: SAMPLE_FLOW_SVG,
+        title: 'Architecture Diagram',
+        fileStem: 'typora-flowchart',
+        languageCode: 'zh-CN',
+        isDarkTheme: true,
+        theme: 'night',
+      });
+      expect(
+        document.body.querySelector('[data-testid="media-lightbox-backdrop"]')
+      ).toBeNull();
+      expect(onClose).toHaveBeenCalledTimes(1);
+
+      // Reset closed -> open again with failing IPC should fall back to in-window portal
+      openMediaPreview.mockResolvedValueOnce({ ok: false, error: 'boom' });
+      const onCloseFail = vi.fn();
+      act(() => {
+        root.render(
+          <MediaLightbox
+            isOpen={false}
+            kind="svg"
+            title="Architecture Diagram"
+            svgMarkup={SAMPLE_FLOW_SVG}
+            languageCode="zh-CN"
+            isDarkTheme={true}
+            onClose={onCloseFail}
+          />
+        );
+      });
+      await act(async () => {
+        root.render(
+          <MediaLightbox
+            isOpen={true}
+            kind="svg"
+            title="Architecture Diagram"
+            svgMarkup={SAMPLE_FLOW_SVG}
+            languageCode="zh-CN"
+            isDarkTheme={true}
+            onClose={onCloseFail}
+          />
+        );
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(openMediaPreview).toHaveBeenCalledTimes(2);
+      expect(onCloseFail).not.toHaveBeenCalled();
+      expect(
+        document.body.querySelector('[data-testid="media-lightbox-backdrop"]')
+      ).not.toBeNull();
+    } finally {
+      document.documentElement.removeAttribute('data-theme');
+    }
+  });
+
+  it('mounts MediaPreviewWindow, performs ready handshake, applies theme/title, updates on new payloads, and closes window on Escape', () => {
+    let listener: ((payload: MediaPreviewPayload) => void) | null = null;
+    const unsubscribe = vi.fn();
+    const notifyMediaPreviewReady = vi.fn(() => {
+      listener?.({
+        kind: 'svg',
+        svgMarkup: SAMPLE_XYCHART_SVG,
+        title: 'First Chart',
+        fileStem: 'typora-xychart',
+        languageCode: 'zh-CN',
+        isDarkTheme: true,
+        theme: 'gothic',
+      });
+    });
+    const onMediaPreviewData = vi.fn(
+      (cb: (payload: MediaPreviewPayload) => void) => {
+        listener = cb;
+        return unsubscribe;
+      }
+    );
+    const closeSpy = vi.spyOn(window, 'close').mockImplementation(() => {});
+
+    window.electronAPI = {
+      onMediaPreviewData,
+      notifyMediaPreviewReady,
+    } as unknown as ElectronAPI;
+
+    try {
+      act(() => {
+        root.render(<MediaPreviewWindow />);
+      });
+
+      expect(onMediaPreviewData).toHaveBeenCalledTimes(1);
+      expect(notifyMediaPreviewReady).toHaveBeenCalledTimes(1);
+      expect(document.documentElement.getAttribute('data-theme')).toBe('gothic');
+      expect(document.title).toBe('First Chart');
+
+      const backdrop = document.body.querySelector<HTMLDivElement>(
+        '[data-testid="media-lightbox-backdrop"]'
+      )!;
+      const dialog = document.body.querySelector<HTMLDivElement>(
+        '[data-testid="media-lightbox"]'
+      )!;
+      expect(backdrop.classList.contains('media-lightbox-backdrop--standalone')).toBe(true);
+      expect(dialog.classList.contains('media-lightbox-dialog--standalone')).toBe(true);
+      expect(dialog.getAttribute('aria-modal')).toBeNull();
+
+      // Zoom in, then push a new payload to verify reuse resets zoom state
+      const zoomInBtn = backdrop.querySelector<HTMLButtonElement>(
+        '[data-testid="lightbox-zoom-in"]'
+      )!;
+      const readout = backdrop.querySelector<HTMLSpanElement>(
+        '[data-testid="lightbox-zoom-readout"]'
+      )!;
+      act(() => {
+        zoomInBtn.click();
+      });
+      expect(readout.textContent).toBe('115%');
+
+      act(() => {
+        listener?.({
+          kind: 'image',
+          src: 'https://example.com/photo.png',
+          alt: 'Sample Photo',
+          title: 'Second Image',
+          languageCode: 'en-US',
+          isDarkTheme: false,
+          theme: 'github',
+        });
+      });
+
+      expect(document.documentElement.getAttribute('data-theme')).toBe('github');
+      expect(document.title).toBe('Second Image');
+      expect(
+        document.body.querySelector<HTMLSpanElement>('[data-testid="lightbox-zoom-readout"]')
+          ?.textContent
+      ).toBe('100%');
+      expect(
+        document.body.querySelector<HTMLImageElement>('img.media-lightbox-image')?.alt
+      ).toBe('Sample Photo');
+
+      // Escape closes the standalone preview window
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+      expect(closeSpy).toHaveBeenCalledTimes(1);
+
+      act(() => {
+        root.unmount();
+      });
+      root = createRoot(container);
+      expect(unsubscribe).toHaveBeenCalledTimes(1);
+    } finally {
+      closeSpy.mockRestore();
+      document.documentElement.removeAttribute('data-theme');
     }
   });
 });

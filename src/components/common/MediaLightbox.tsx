@@ -12,13 +12,19 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import type { LanguageCode } from '../../types/typora';
+import {
+  THEME_OPTIONS,
+  type LanguageCode,
+  type MediaPreviewPayload,
+  type ThemeId,
+} from '../../types/typora';
 
 export type MediaLightboxContent =
   | {
       kind: 'svg';
       svgMarkup: string;
       title?: string;
+      fileStem?: string;
       onCopyPng?: () => Promise<boolean | void> | boolean | void;
       onExportSvg?: () => void;
       onExportPng?: () => Promise<void> | void;
@@ -33,6 +39,7 @@ export type MediaLightboxContent =
 
 export type MediaLightboxProps = MediaLightboxContent & {
   isOpen: boolean;
+  standalone?: boolean;
   languageCode?: LanguageCode;
   isDarkTheme?: boolean;
   onClose: () => void;
@@ -107,16 +114,35 @@ function computeAutoFitZoom(
 }
 
 export const MediaLightbox: React.FC<MediaLightboxProps> = (props) => {
-  const { isOpen, languageCode = 'zh-CN', isDarkTheme, onClose } = props;
+  const {
+    isOpen,
+    standalone = false,
+    languageCode = 'zh-CN',
+    isDarkTheme,
+    onClose,
+  } = props;
   const isZh = languageCode === 'zh-CN';
 
   const svgMarkup = props.kind === 'svg' ? props.svgMarkup : '';
+  const fileStem = props.kind === 'svg' ? props.fileStem : undefined;
   const imageSrc = props.kind === 'image' ? props.src : '';
   const imageAlt = props.kind === 'image' ? props.alt ?? '' : '';
   const imageRawSrc = props.kind === 'image' ? props.rawSrc ?? '' : '';
   const onCopyPng = props.kind === 'svg' ? props.onCopyPng : undefined;
   const onExportSvg = props.kind === 'svg' ? props.onExportSvg : undefined;
   const onExportPng = props.kind === 'svg' ? props.onExportPng : undefined;
+
+  const openMediaPreview =
+    !standalone &&
+    typeof window !== 'undefined' &&
+    typeof window.electronAPI?.openMediaPreview === 'function'
+      ? window.electronAPI.openMediaPreview
+      : null;
+
+  const [fallbackToPortal, setFallbackToPortal] = useState<boolean>(false);
+  const shouldRenderPortal = isOpen && (standalone || !openMediaPreview || fallbackToPortal);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   const resolvedTitle = useMemo(() => {
     if (props.title?.trim()) return props.title.trim();
@@ -190,9 +216,82 @@ export const MediaLightbox: React.FC<MediaLightboxProps> = (props) => {
   const naturalMediaSize =
     props.kind === 'svg' ? parsedSvgSize ?? domSvgSize : imageSize;
 
+  // In Electron, open media preview in an independent window sized to the display work area
+  useEffect(() => {
+    if (!isOpen) {
+      setFallbackToPortal(false);
+      return;
+    }
+    if (!openMediaPreview || fallbackToPortal) return;
+
+    const rawTheme =
+      typeof document !== 'undefined'
+        ? document.documentElement.getAttribute('data-theme')
+        : null;
+    const matchedTheme = THEME_OPTIONS.find((opt) => opt.id === rawTheme);
+    const resolvedTheme: ThemeId | undefined = matchedTheme?.id;
+    const resolvedIsDarkTheme = isDarkTheme ?? matchedTheme?.isDark ?? false;
+
+    const payload: MediaPreviewPayload =
+      props.kind === 'svg'
+        ? {
+            kind: 'svg',
+            svgMarkup,
+            title: resolvedTitle,
+            ...(fileStem ? { fileStem } : {}),
+            languageCode,
+            isDarkTheme: resolvedIsDarkTheme,
+            ...(resolvedTheme ? { theme: resolvedTheme } : {}),
+          }
+        : {
+            kind: 'image',
+            src: imageSrc,
+            ...(imageAlt ? { alt: imageAlt } : {}),
+            ...(imageRawSrc ? { rawSrc: imageRawSrc } : {}),
+            title: resolvedTitle,
+            languageCode,
+            isDarkTheme: resolvedIsDarkTheme,
+            ...(resolvedTheme ? { theme: resolvedTheme } : {}),
+          };
+
+    let cancelled = false;
+    Promise.resolve()
+      .then(() => openMediaPreview(payload))
+      .then((res) => {
+        if (cancelled) return;
+        if (res && res.ok === false) {
+          setFallbackToPortal(true);
+          return;
+        }
+        onCloseRef.current();
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFallbackToPortal(true);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    fallbackToPortal,
+    fileStem,
+    imageAlt,
+    imageRawSrc,
+    imageSrc,
+    isDarkTheme,
+    isOpen,
+    languageCode,
+    openMediaPreview,
+    props.kind,
+    resolvedTitle,
+    svgMarkup,
+  ]);
+
   // Reset transient state whenever lightbox opens or switches media source
   useEffect(() => {
-    if (!isOpen) return;
+    if (!shouldRenderPortal) return;
     hasUserInteractedRef.current = false;
     didDragRef.current = false;
     lastDragEndAtRef.current = 0;
@@ -212,9 +311,10 @@ export const MediaLightbox: React.FC<MediaLightboxProps> = (props) => {
     window.requestAnimationFrame(() => {
       dialogRef.current?.focus({ preventScroll: true });
     });
-  }, [imageSrc, isOpen, props.kind, svgMarkup]);
+  }, [imageSrc, shouldRenderPortal, props.kind, svgMarkup]);
 
   const restorePreviousFocus = useCallback(() => {
+    if (standalone) return;
     const prev = previousFocusRef.current;
     previousFocusRef.current = null;
     window.requestAnimationFrame(() => {
@@ -226,10 +326,11 @@ export const MediaLightbox: React.FC<MediaLightboxProps> = (props) => {
           ?.focus({ preventScroll: true });
       }
     });
-  }, []);
+  }, [standalone]);
 
   useEffect(() => {
-    if (isOpen) {
+    if (standalone) return;
+    if (shouldRenderPortal) {
       if (!wasOpenRef.current) {
         wasOpenRef.current = true;
         const active = document.activeElement;
@@ -245,7 +346,7 @@ export const MediaLightbox: React.FC<MediaLightboxProps> = (props) => {
       wasOpenRef.current = false;
       restorePreviousFocus();
     }
-  }, [isOpen, restorePreviousFocus]);
+  }, [shouldRenderPortal, restorePreviousFocus, standalone]);
 
   useEffect(() => {
     return () => {
@@ -258,16 +359,16 @@ export const MediaLightbox: React.FC<MediaLightboxProps> = (props) => {
 
   // Measure cached image synchronously if browser already has natural dimensions
   useEffect(() => {
-    if (!isOpen || props.kind !== 'image') return;
+    if (!shouldRenderPortal || props.kind !== 'image') return;
     const img = imgRef.current;
     if (img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
       setImageSize({ width: img.naturalWidth, height: img.naturalHeight });
     }
-  }, [imageSrc, isOpen, props.kind]);
+  }, [imageSrc, shouldRenderPortal, props.kind]);
 
   // Fallback SVG measurement when markup lacks explicit viewBox / width / height
   useEffect(() => {
-    if (!isOpen || props.kind !== 'svg' || parsedSvgSize) return;
+    if (!shouldRenderPortal || props.kind !== 'svg' || parsedSvgSize) return;
     const svgEl = contentRef.current?.querySelector('svg');
     if (!svgEl) return;
     const vb = svgEl.viewBox?.baseVal;
@@ -279,7 +380,7 @@ export const MediaLightbox: React.FC<MediaLightboxProps> = (props) => {
     if (rect.width > 0 && rect.height > 0) {
       setDomSvgSize({ width: rect.width, height: rect.height });
     }
-  }, [isOpen, parsedSvgSize, props.kind, svgMarkup]);
+  }, [shouldRenderPortal, parsedSvgSize, props.kind, svgMarkup]);
 
   const measureStage = useCallback(() => {
     const stage = stageRef.current;
@@ -295,7 +396,7 @@ export const MediaLightbox: React.FC<MediaLightboxProps> = (props) => {
   }, []);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!shouldRenderPortal) return;
     measureStage();
     const stage = stageRef.current;
     if (!stage) return;
@@ -312,11 +413,11 @@ export const MediaLightbox: React.FC<MediaLightboxProps> = (props) => {
       observer?.disconnect();
       window.removeEventListener('resize', measureStage);
     };
-  }, [isOpen, measureStage]);
+  }, [shouldRenderPortal, measureStage]);
 
   // Compute and apply auto-fit initial zoom before manual user interaction
   useEffect(() => {
-    if (!isOpen) return;
+    if (!shouldRenderPortal) return;
     const nextFit = naturalMediaSize
       ? computeAutoFitZoom(
           stageSize.width,
@@ -334,7 +435,7 @@ export const MediaLightbox: React.FC<MediaLightboxProps> = (props) => {
       setZoom(nextFit);
       setPan({ x: 0, y: 0 });
     }
-  }, [isOpen, naturalMediaSize, stageSize.height, stageSize.width]);
+  }, [shouldRenderPortal, naturalMediaSize, stageSize.height, stageSize.width]);
 
   const clampPan = useCallback(
     (rawX: number, rawY: number, targetZoom = zoomRef.current): { x: number; y: number } => {
@@ -431,7 +532,7 @@ export const MediaLightbox: React.FC<MediaLightboxProps> = (props) => {
 
   // Direct native { passive: false } wheel zoom centered at the cursor
   useEffect(() => {
-    if (!isOpen) return;
+    if (!shouldRenderPortal) return;
     const backdrop = backdropRef.current;
     const stage = stageRef.current;
     if (!backdrop || !stage) return;
@@ -468,7 +569,7 @@ export const MediaLightbox: React.FC<MediaLightboxProps> = (props) => {
     return () => {
       backdrop.removeEventListener('wheel', onWheel);
     };
-  }, [applyZoomAndPan, isOpen]);
+  }, [applyZoomAndPan, shouldRenderPortal]);
 
   const detachWindowPanListeners = useCallback(() => {
     const active = windowPanListenersRef.current;
@@ -491,7 +592,7 @@ export const MediaLightbox: React.FC<MediaLightboxProps> = (props) => {
 
   // Escape to close & keyboard zoom shortcuts
   useEffect(() => {
-    if (!isOpen) return;
+    if (!shouldRenderPortal) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -517,7 +618,7 @@ export const MediaLightbox: React.FC<MediaLightboxProps> = (props) => {
     return () => {
       window.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [handleResetFit, handleZoomIn, handleZoomOut, isOpen, onClose]);
+  }, [handleResetFit, handleZoomIn, handleZoomOut, shouldRenderPortal, onClose]);
 
   const processPointerMove = useCallback(
     (clientX: number, clientY: number, pointerId?: number, rawEvent?: Event) => {
@@ -684,7 +785,7 @@ export const MediaLightbox: React.FC<MediaLightboxProps> = (props) => {
     }
   }, [onCopyPng]);
 
-  if (!isOpen || typeof document === 'undefined') {
+  if (!shouldRenderPortal || typeof document === 'undefined') {
     return null;
   }
 
@@ -695,12 +796,12 @@ export const MediaLightbox: React.FC<MediaLightboxProps> = (props) => {
   return createPortal(
     <div
       ref={backdropRef}
-      className="media-lightbox-backdrop"
+      className={`media-lightbox-backdrop${standalone ? ' media-lightbox-backdrop--standalone' : ''}`}
       data-testid="media-lightbox-backdrop"
       data-lightbox-theme={isDarkTheme ? 'dark' : 'light'}
       onMouseDown={(e) => {
         e.stopPropagation();
-        if (e.target === e.currentTarget) {
+        if (!standalone && e.target === e.currentTarget) {
           onClose();
         }
       }}
@@ -711,9 +812,9 @@ export const MediaLightbox: React.FC<MediaLightboxProps> = (props) => {
     >
       <div
         ref={dialogRef}
-        className="media-lightbox-dialog"
+        className={`media-lightbox-dialog${standalone ? ' media-lightbox-dialog--standalone' : ''}`}
         role="dialog"
-        aria-modal="true"
+        aria-modal={standalone ? undefined : 'true'}
         aria-label={resolvedTitle}
         data-testid="media-lightbox"
         tabIndex={-1}

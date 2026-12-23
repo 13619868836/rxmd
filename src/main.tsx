@@ -6,9 +6,14 @@ import './styles/app.css';
 import './styles/editor.css';
 import './styles/print.css';
 import App from './App';
+import { MediaPreviewWindow } from './components/common/MediaPreviewWindow';
+
+const isMediaPreviewView =
+  typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('view') === 'media-preview';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <App />
+    {isMediaPreviewView ? <MediaPreviewWindow /> : <App />}
   </React.StrictMode>
 );

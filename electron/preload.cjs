@@ -6,6 +6,7 @@ const MENU_ACTION_CHANNEL = 'typora:menu-action';
 const OPEN_PATH_CHANNEL = 'typora:open-path';
 const REQUEST_WINDOW_CLOSE_CHANNEL = 'typora:request-window-close';
 const UPDATE_STATE_CHANNEL = 'typora:update-state';
+const MEDIA_PREVIEW_DATA_CHANNEL = 'typora:media-preview-data';
 
 function subscribeChannel(channel, callback) {
   if (typeof callback !== 'function') {
@@ -75,4 +76,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getUpdateState: () => ipcRenderer.invoke('typora:get-update-state'),
   openExternalUrl: (url) => ipcRenderer.invoke('typora:open-external-url', url),
   onUpdateState: (callback) => subscribeChannel(UPDATE_STATE_CHANNEL, callback),
+  openMediaPreview: (payload) =>
+    ipcRenderer.invoke('typora:open-media-preview', payload),
+  onMediaPreviewData: (callback) =>
+    subscribeChannel(MEDIA_PREVIEW_DATA_CHANNEL, callback),
+  notifyMediaPreviewReady: () => ipcRenderer.send('typora:media-preview-ready'),
 });
