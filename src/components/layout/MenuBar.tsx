@@ -323,6 +323,7 @@ export const MenuBar: React.FC<MenuBarProps> = ({
         label: m.help,
         entries: [
           { kind: 'item', key: 'about', label: mi.about, action: 'about' },
+          { kind: 'item', key: 'check-updates', label: mi.checkUpdates, action: 'check-updates' },
           { kind: 'separator', key: 'sep-h1' },
           {
             kind: 'item',

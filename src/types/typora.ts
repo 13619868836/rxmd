@@ -189,6 +189,7 @@ export type MenuAction =
   | 'zoom-in'
   | 'zoom-out'
   | 'zoom-reset'
+  | 'check-updates'
   | 'about'
   | (string & {});
 
@@ -247,6 +248,32 @@ export interface AppInfo {
   isElectron: boolean;
 }
 
+export type UpdateStatus =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'not-available'
+  | 'downloading'
+  | 'downloaded'
+  | 'error'
+  | 'unsupported';
+
+export interface UpdateState {
+  status: UpdateStatus;
+  currentVersion: string;
+  latestVersion?: string;
+  releaseName?: string;
+  releaseNotes?: string;
+  downloadPercent?: number;
+  bytesPerSecond?: number;
+  transferred?: number;
+  total?: number;
+  releaseUrl?: string;
+  isPortable?: boolean;
+  error?: string;
+  checkedAt?: number;
+}
+
 export interface OpenLinkTargetParams {
   href: string;
   documentPath: string | null;
@@ -298,6 +325,12 @@ export interface ElectronAPI {
   showItemInFolder: (targetPath: string) => Promise<void>;
   onMenuAction: (callback: (action: MenuAction, payload?: unknown) => void) => () => void;
   getAppInfo: () => Promise<AppInfo>;
+  checkForUpdates?: () => Promise<UpdateState>;
+  downloadUpdate?: () => Promise<UpdateState>;
+  installUpdate?: () => Promise<{ ok: boolean; error?: string }>;
+  getUpdateState?: () => Promise<UpdateState>;
+  openExternalUrl?: (url: string) => Promise<boolean>;
+  onUpdateState?: (callback: (state: UpdateState) => void) => () => void;
 }
 
 export type DiagramEngine = 'mermaid' | 'draw' | 'flow' | 'sequence';

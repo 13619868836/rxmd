@@ -1,6 +1,6 @@
 {
   "name": "rxmd",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Typora-inspired React 18 + TypeScript + Vite + Electron Markdown editor with diagrams, math, and interactive drawing whiteboard",
   "author": "Rxmd",
@@ -62,15 +62,27 @@
         }
       ]
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "13619868836",
+        "repo": "rxmd",
+        "releaseType": "release"
+      }
+    ],
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Rxmd",
+      "artifactName": "${productName}-Setup-${version}.${ext}",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
       "uninstallDisplayName": "Rxmd"
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-portable.${ext}"
     }
   },
   "dependencies": {
@@ -93,6 +105,7 @@
     "@tiptap/pm": "^3.35.2",
     "@tiptap/react": "^3.35.2",
     "@tiptap/starter-kit": "^3.35.2",
+    "electron-updater": "^6.8.11",
     "highlight.js": "^11.12.0",
     "katex": "^0.19.1",
     "lowlight": "^3.3.0",

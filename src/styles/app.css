@@ -1885,6 +1885,109 @@ textarea:focus-visible,
   flex: 1 1 auto;
 }
 
+/* Auto-update status card & floating notification banner */
+.update-status-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-app);
+  border: 1px solid var(--border-color);
+}
+
+.update-status-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 180px;
+  flex: 1 1 auto;
+}
+
+.update-status-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.update-status-desc {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.update-status-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.update-banner {
+  position: fixed;
+  right: 16px;
+  bottom: 40px;
+  z-index: 155;
+  width: min(340px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-left: 3px solid var(--accent-color);
+  box-shadow: var(--shadow-lg);
+  animation: toastSlide 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.update-banner-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.update-banner-desc {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.update-banner-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.update-banner-progress {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background-color: var(--border-subtle);
+  overflow: hidden;
+}
+
+.update-banner-progress-bar {
+  height: 100%;
+  border-radius: 999px;
+  background-color: var(--accent-color);
+  transition: width 160ms ease;
+}
+
+.app-shell:has(.update-banner) .toast-container {
+  bottom: 148px;
+}
+
 /* ==========================================================================
    5b. Media Lightbox Portal & Image Hover Quick-Zoom Trigger
    ========================================================================== */

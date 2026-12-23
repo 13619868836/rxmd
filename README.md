@@ -101,10 +101,20 @@ npm run pack
 
 > 打包前请先关闭正在运行的 `Rxmd.exe`，避免 `release\` 目录文件被占用。
 
-默认产物（版本 `1.0.0`）：
-- `release\Rxmd 1.0.0.exe`（便携版）
-- `release\Rxmd Setup 1.0.0.exe`（NSIS 安装包）
+默认产物（`<version>` 对应 `package.json` 中的版本号）：
+- `release\Rxmd-<version>-portable.exe`（便携版）
+- `release\Rxmd-Setup-<version>.exe`（NSIS 安装包）
 - `release\win-unpacked\Rxmd.exe`（免安装目录）
+
+## GitHub Actions 自动打包与应用内自动升级
+
+项目内置 [.github/workflows/release.yml](.github/workflows/release.yml)，支持自动构建 Windows 安装包并发布到 GitHub Releases：
+
+- **发布新版本**：更新 `package.json` 中的版本号并提交后，推送对应版本标签（例如 `v1.0.1`），GitHub Actions 会自动执行类型检查、单元测试、构建打包，并上传 `Rxmd-Setup-<version>.exe`、`Rxmd-<version>-portable.exe`、`.blockmap` 和 `latest.yml` 至 Releases。
+- **手动打包测试**：也可在 GitHub Actions 页面手动触发 `Build & Release Windows`（可选仅上传 workflow artifact 而不发布 Release）。
+- **应用内自动升级**：
+  - 使用 **NSIS 安装版**（`Rxmd-Setup-<version>.exe`）时，启动后会在后台自动检查 GitHub Releases 最新版本（也可在菜单栏 **帮助 → 检查更新...** 或 **关于 Rxmd** 中手动检查），下载完成后提示 **立即重启并更新**（若存在未保存更改会先提示保存）。
+  - 使用 **便携版**（`Rxmd-<version>-portable.exe`）时，检测到新版本会提示并引导前往 Release 页面手动下载。
 
 ## 常用快捷键
 

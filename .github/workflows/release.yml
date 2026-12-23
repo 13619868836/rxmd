@@ -1,0 +1,84 @@
+name: Build & Release Windows
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish artifacts to GitHub Releases'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Verify tag matches package.json version
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $pkgVersion = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          $tagVersion = "${{ github.ref_name }}" -replace '^v', ''
+          Write-Host "Tag version: $tagVersion | package.json version: $pkgVersion"
+          if ($pkgVersion -ne $tagVersion) {
+            Write-Error "Tag version ($tagVersion) does not match package.json version ($pkgVersion)."
+            exit 1
+          }
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build renderer
+        run: npm run build
+
+      - name: Package & publish Windows release
+        if: github.ref_type == 'tag' || inputs.publish_release == true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          EP_DRAFT: 'false'
+          EP_PRE_RELEASE: 'false'
+        run: npx electron-builder --win --publish always
+
+      - name: Package Windows artifacts (without publishing release)
+        if: github.ref_type != 'tag' && inputs.publish_release == false
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win --publish never
+
+      - name: Upload workflow artifacts (dry run)
+        if: github.ref_type != 'tag' && inputs.publish_release == false
+        uses: actions/upload-artifact@v4
+        with:
+          name: rxmd-windows
+          path: |
+            release/*.exe
+            release/*.blockmap
+            release/latest.yml
+          if-no-files-found: error

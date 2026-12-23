@@ -15,6 +15,7 @@ import {
   type RestoreCursorRequest,
   type ThemeId,
   type ToastMessage,
+  type UpdateState,
   type ViewMode,
 } from './types/typora';
 import { SAMPLE_DOCUMENTS } from './samples/demoDocs';
@@ -325,11 +326,15 @@ export function App() {
   const [diagramGalleryOpen, setDiagramGalleryOpen] = useState(false);
   const [insertTableOpen, setInsertTableOpen] = useState(false);
   const [unsavedPrompt, setUnsavedPrompt] = useState<
-    { mode: 'app' } | { mode: 'tab'; docId: string } | null
+    { mode: 'app' | 'update' } | { mode: 'tab'; docId: string } | null
   >(null);
   const [isSavingPrompt, setIsSavingPrompt] = useState(false);
 
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
+  const [updateState, setUpdateState] = useState<UpdateState | null>(null);
+  const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(
+    null
+  );
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [scrollToAnchorRequest, setScrollToAnchorRequest] =
     useState<ScrollToAnchorRequest | null>(null);
@@ -921,23 +926,113 @@ export function App() {
     [closeTabImmediately]
   );
 
+  // Listen for auto-updater status events from Electron main process
+  useEffect(() => {
+    if (!isElectron) return;
+    let mounted = true;
+    void window.electronAPI
+      ?.getUpdateState?.()
+      .then((state) => {
+        if (mounted && state) setUpdateState(state);
+      })
+      .catch(() => undefined);
+
+    const unsubscribe = window.electronAPI?.onUpdateState?.((state) => {
+      if (!mounted || !state) return;
+      setUpdateState(state);
+      if (state.status === 'downloaded') {
+        setDismissedUpdateVersion(null);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      unsubscribe?.();
+    };
+  }, [isElectron]);
+
+  const handleCheckForUpdates = useCallback(async () => {
+    if (!window.electronAPI?.checkForUpdates) {
+      addToast('info', msg.update.unsupportedDev);
+      return;
+    }
+    setDismissedUpdateVersion(null);
+    const state = await window.electronAPI.checkForUpdates();
+    setUpdateState(state);
+    if (state.status === 'not-available') {
+      addToast(
+        'success',
+        formatMessage(msg.update.upToDate, { version: state.currentVersion })
+      );
+    } else if (state.status === 'unsupported') {
+      addToast('info', msg.update.unsupportedDev);
+    } else if (state.status === 'error') {
+      addToast(
+        'error',
+        formatMessage(msg.update.checkFailed, {
+          error: state.error || 'Unknown error',
+        })
+      );
+    } else if (state.status === 'available' && state.isPortable) {
+      addToast(
+        'info',
+        `${formatMessage(msg.update.available, { version: state.latestVersion || '' })} — ${msg.update.portableHint}`
+      );
+    }
+  }, [
+    addToast,
+    msg.update.available,
+    msg.update.checkFailed,
+    msg.update.portableHint,
+    msg.update.unsupportedDev,
+    msg.update.upToDate,
+  ]);
+
+  const handleDownloadUpdate = useCallback(async () => {
+    if (!window.electronAPI?.downloadUpdate) return;
+    const state = await window.electronAPI.downloadUpdate();
+    setUpdateState(state);
+  }, []);
+
+  const handleInstallUpdate = useCallback(async () => {
+    if (!window.electronAPI?.installUpdate) return;
+    const hasDirty = openDocsRef.current.some((d) => d.isDirty);
+    if (hasDirty) {
+      setUnsavedPrompt({ mode: 'update' });
+      return;
+    }
+    const res = await window.electronAPI.installUpdate();
+    if (!res.ok) {
+      addToast(
+        'error',
+        formatMessage(msg.update.checkFailed, {
+          error: res.error || 'Install failed',
+        })
+      );
+    }
+  }, [addToast, msg.update.checkFailed]);
+
   const promptDirtyDocs = useMemo(() => {
     if (!unsavedPrompt) return [];
-    if (unsavedPrompt.mode === 'app') {
-      return openDocs.filter((d) => d.isDirty);
+    if (unsavedPrompt.mode === 'tab') {
+      return openDocs.filter((d) => d.id === unsavedPrompt.docId && d.isDirty);
     }
-    return openDocs.filter((d) => d.id === unsavedPrompt.docId && d.isDirty);
+    return openDocs.filter((d) => d.isDirty);
   }, [openDocs, unsavedPrompt]);
 
   const handleUnsavedDiscard = useCallback(() => {
     if (!unsavedPrompt || isSavingPrompt) return;
     const currentPrompt = unsavedPrompt;
     setUnsavedPrompt(null);
-    if (currentPrompt.mode === 'app') {
-      window.electronAPI?.confirmClose?.();
+    if (currentPrompt.mode === 'tab') {
+      closeTabImmediately(currentPrompt.docId);
       return;
     }
-    closeTabImmediately(currentPrompt.docId);
+    if (currentPrompt.mode === 'update') {
+      void window.electronAPI?.installUpdate?.();
+      return;
+    }
+    window.electronAPI?.confirmClose?.();
   }, [closeTabImmediately, isSavingPrompt, unsavedPrompt]);
 
   const handleUnsavedCancel = useCallback(() => {
@@ -949,11 +1044,11 @@ export function App() {
     if (!unsavedPrompt || isSavingPrompt) return;
     const currentPrompt = unsavedPrompt;
     const targets =
-      currentPrompt.mode === 'app'
-        ? openDocsRef.current.filter((d) => d.isDirty)
-        : openDocsRef.current.filter(
+      currentPrompt.mode === 'tab'
+        ? openDocsRef.current.filter(
             (d) => d.id === currentPrompt.docId && d.isDirty
-          );
+          )
+        : openDocsRef.current.filter((d) => d.isDirty);
 
     setIsSavingPrompt(true);
     try {
@@ -978,7 +1073,7 @@ export function App() {
         const savedDoc = res.document;
         recordRecentFile(savedDoc);
 
-        if (currentPrompt.mode === 'app') {
+        if (currentPrompt.mode === 'app' || currentPrompt.mode === 'update') {
           setOpenDocs((prev) =>
             prev.map((d) => (d.id === latestDoc.id ? savedDoc : d))
           );
@@ -989,10 +1084,12 @@ export function App() {
       }
 
       setUnsavedPrompt(null);
-      if (currentPrompt.mode === 'app') {
-        window.electronAPI?.confirmClose?.();
-      } else {
+      if (currentPrompt.mode === 'tab') {
         closeTabImmediately(currentPrompt.docId);
+      } else if (currentPrompt.mode === 'update') {
+        void window.electronAPI?.installUpdate?.();
+      } else {
+        window.electronAPI?.confirmClose?.();
       }
     } catch (err) {
       addToast(
@@ -1356,6 +1453,9 @@ export function App() {
         case 'about':
           setAboutOpen(true);
           break;
+        case 'check-updates':
+          void handleCheckForUpdates();
+          break;
         case 'diagram-gallery':
           setDiagramGalleryOpen(true);
           break;
@@ -1429,6 +1529,7 @@ export function App() {
     },
     [
       clearRecentFiles,
+      handleCheckForUpdates,
       handleExportHtml,
       handleExportMarkdown,
       handleExportPdf,
@@ -1845,6 +1946,10 @@ export function App() {
         isOpen={aboutOpen}
         language={preferences.language}
         appInfo={appInfo}
+        updateState={updateState}
+        onCheckForUpdates={() => void handleCheckForUpdates()}
+        onInstallUpdate={() => void handleInstallUpdate()}
+        onDownloadUpdate={() => void handleDownloadUpdate()}
         onClose={() => setAboutOpen(false)}
       />
 
@@ -1858,6 +1963,76 @@ export function App() {
         onDiscard={handleUnsavedDiscard}
         onCancel={handleUnsavedCancel}
       />
+
+      {updateState &&
+      (updateState.status === 'downloaded' ||
+        updateState.status === 'downloading' ||
+        (updateState.status === 'available' && updateState.isPortable)) &&
+      dismissedUpdateVersion !== (updateState.latestVersion || '__active__') ? (
+        <div
+          className="update-banner"
+          role="status"
+          data-testid="update-banner"
+        >
+          <div className="update-banner-title">
+            {updateState.status === 'downloading'
+              ? formatMessage(msg.update.downloading, {
+                  version: updateState.latestVersion || '',
+                  percent: updateState.downloadPercent ?? 0,
+                })
+              : updateState.status === 'downloaded'
+                ? formatMessage(msg.update.readyTitle, {
+                    version: updateState.latestVersion || '',
+                  })
+                : formatMessage(msg.update.available, {
+                    version: updateState.latestVersion || '',
+                  })}
+          </div>
+          {updateState.status === 'downloading' ? (
+            <div className="update-banner-progress">
+              <div
+                className="update-banner-progress-bar"
+                style={{ width: `${updateState.downloadPercent ?? 0}%` }}
+              />
+            </div>
+          ) : (
+            <>
+              <div className="update-banner-desc">
+                {updateState.status === 'downloaded'
+                  ? msg.update.readyDesc
+                  : msg.update.portableHint}
+              </div>
+              <div className="update-banner-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={() =>
+                    setDismissedUpdateVersion(
+                      updateState.latestVersion || '__active__'
+                    )
+                  }
+                >
+                  {msg.update.laterBtn}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  data-testid="update-banner-primary-btn"
+                  onClick={() =>
+                    void (updateState.status === 'downloaded'
+                      ? handleInstallUpdate()
+                      : handleDownloadUpdate())
+                  }
+                >
+                  {updateState.status === 'downloaded'
+                    ? msg.update.restartBtn
+                    : msg.update.downloadBtn}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      ) : null}
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>

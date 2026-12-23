@@ -5,7 +5,7 @@ import { getMessages } from '../../utils/i18n';
 
 export interface UnsavedChangesModalProps {
   isOpen: boolean;
-  mode: 'tab' | 'app';
+  mode: 'tab' | 'app' | 'update';
   language: LanguageCode;
   dirtyDocs: OpenDocument[];
   isSaving?: boolean;
@@ -43,17 +43,26 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
   if (!isOpen) return null;
 
   const isSingleTab = mode === 'tab';
+  const isUpdate = mode === 'update';
   const titleText = isSingleTab
     ? isZh
       ? '是否保存对页签文档的更改？'
       : 'Save changes before closing tab?'
-    : isZh
-      ? '是否保存未保存的更改？'
-      : 'Save changes before closing?';
+    : isUpdate
+      ? isZh
+        ? '重启更新前是否保存未保存的更改？'
+        : 'Save changes before restarting to update?'
+      : isZh
+        ? '是否保存未保存的更改？'
+        : 'Save changes before closing?';
 
-  const subtitleText = isZh
-    ? '关闭前未保存的修改将会丢失。'
-    : 'Your unsaved changes will be lost if you do not save them.';
+  const subtitleText = isUpdate
+    ? isZh
+      ? '重启安装新版本前，未保存的修改将会丢失。'
+      : 'Your unsaved changes will be lost when restarting to install the update.'
+    : isZh
+      ? '关闭前未保存的修改将会丢失。'
+      : 'Your unsaved changes will be lost if you do not save them.';
 
   return (
     <div
@@ -153,9 +162,13 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
                 ? isZh
                   ? '保存中...'
                   : 'Saving...'
-                : isZh
-                  ? '保存并关闭'
-                  : 'Save & Close'}
+                : isUpdate
+                  ? isZh
+                    ? '保存并重启更新'
+                    : 'Save & Update'
+                  : isZh
+                    ? '保存并关闭'
+                    : 'Save & Close'}
             </button>
           </div>
         </div>

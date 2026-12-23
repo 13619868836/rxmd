@@ -1,12 +1,16 @@
 import React, { useEffect } from 'react';
-import { FileText, Keyboard, Sparkles, X } from 'lucide-react';
-import type { AppInfo, LanguageCode } from '../../types/typora';
-import { getMessages } from '../../utils/i18n';
+import { Download, FileText, Keyboard, RefreshCw, Sparkles, X } from 'lucide-react';
+import type { AppInfo, LanguageCode, UpdateState } from '../../types/typora';
+import { formatMessage, getMessages } from '../../utils/i18n';
 
 export interface AboutModalProps {
   isOpen: boolean;
   language: LanguageCode;
   appInfo?: AppInfo | null;
+  updateState?: UpdateState | null;
+  onCheckForUpdates?: () => void;
+  onInstallUpdate?: () => void;
+  onDownloadUpdate?: () => void;
   onClose: () => void;
 }
 
@@ -42,6 +46,10 @@ export const AboutModal: React.FC<AboutModalProps> = ({
   isOpen,
   language,
   appInfo,
+  updateState,
+  onCheckForUpdates,
+  onInstallUpdate,
+  onDownloadUpdate,
   onClose,
 }) => {
   const msg = getMessages(language);
@@ -132,6 +140,86 @@ export const AboutModal: React.FC<AboutModalProps> = ({
               <span>Electron: {appInfo.electronVersion}</span>
               <span>Chromium: {appInfo.chromeVersion}</span>
               <span>Node: {appInfo.nodeVersion}</span>
+            </div>
+          ) : null}
+
+          {appInfo?.isElectron && onCheckForUpdates ? (
+            <div className="update-status-card" data-testid="about-update-card">
+              <div className="update-status-info">
+                <span className="update-status-title">
+                  {updateState?.status === 'checking'
+                    ? msg.update.checking
+                    : updateState?.status === 'downloading'
+                      ? formatMessage(msg.update.downloading, {
+                          version: updateState.latestVersion || '',
+                          percent: updateState.downloadPercent ?? 0,
+                        })
+                      : updateState?.status === 'downloaded'
+                        ? formatMessage(msg.update.readyTitle, {
+                            version: updateState.latestVersion || '',
+                          })
+                        : updateState?.status === 'available'
+                          ? formatMessage(msg.update.available, {
+                              version: updateState.latestVersion || '',
+                            })
+                          : updateState?.status === 'not-available'
+                            ? formatMessage(msg.update.upToDate, {
+                                version: updateState.currentVersion || appInfo.version,
+                              })
+                            : updateState?.status === 'unsupported'
+                              ? msg.update.unsupportedDev
+                              : updateState?.status === 'error'
+                                ? formatMessage(msg.update.checkFailed, {
+                                    error: updateState.error || 'Unknown error',
+                                  })
+                                : `Rxmd v${appInfo.version}`}
+                </span>
+                {updateState?.status === 'available' && updateState.isPortable ? (
+                  <span className="update-status-desc">{msg.update.portableHint}</span>
+                ) : updateState?.status === 'downloaded' ? (
+                  <span className="update-status-desc">{msg.update.readyDesc}</span>
+                ) : null}
+              </div>
+
+              <div className="update-status-actions">
+                {updateState?.status === 'downloaded' && onInstallUpdate ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    data-testid="about-install-update-btn"
+                    onClick={onInstallUpdate}
+                  >
+                    <Download size={13} />
+                    <span>{msg.update.restartBtn}</span>
+                  </button>
+                ) : updateState?.status === 'available' &&
+                  updateState.isPortable &&
+                  onDownloadUpdate ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    data-testid="about-download-update-btn"
+                    onClick={onDownloadUpdate}
+                  >
+                    <Download size={13} />
+                    <span>{msg.update.downloadBtn}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={
+                      updateState?.status === 'checking' ||
+                      updateState?.status === 'downloading'
+                    }
+                    data-testid="about-check-update-btn"
+                    onClick={onCheckForUpdates}
+                  >
+                    <RefreshCw size={13} />
+                    <span>{msg.update.checkBtn}</span>
+                  </button>
+                )}
+              </div>
             </div>
           ) : null}
 

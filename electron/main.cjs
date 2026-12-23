@@ -19,7 +19,10 @@ const path = require('path');
 const MENU_ACTION_CHANNEL = 'typora:menu-action';
 const OPEN_PATH_CHANNEL = 'typora:open-path';
 const REQUEST_WINDOW_CLOSE_CHANNEL = 'typora:request-window-close';
+const UPDATE_STATE_CHANNEL = 'typora:update-state';
 const DEFAULT_DEV_SERVER_URL = 'http://localhost:5173';
+const GITHUB_REPO_RELEASES_URL = 'https://github.com/13619868836/rxmd/releases';
+const GITHUB_LATEST_RELEASE_URL = `${GITHUB_REPO_RELEASES_URL}/latest`;
 const ALLOWED_TEXT_EXTENSIONS = new Set(['.md', '.markdown', '.txt', '.mdx']);
 const MAX_TREE_DEPTH = 8;
 const IMAGE_MIME_TYPES = {
@@ -56,6 +59,200 @@ let pendingLaunchPath = null;
 let rendererConsumedLaunchPath = false;
 let hasUnsavedChanges = false;
 let forceClosing = false;
+let updaterInitialized = false;
+let updaterCheckPromise = null;
+let silentUpdateCheck = false;
+/** @type {import('electron-updater').AppUpdater | null} */
+let cachedAutoUpdater = null;
+const isPortableBuild = Boolean(
+  process.platform === 'win32' &&
+    app.isPackaged &&
+    process.env.PORTABLE_EXECUTABLE_FILE
+);
+/** @type {Record<string, unknown>} */
+let currentUpdateState = {
+  status: 'idle',
+  currentVersion: app.getVersion() || '1.0.0',
+  isPortable: isPortableBuild,
+};
+
+function getReleaseUrlForVersion(version) {
+  const cleaned = typeof version === 'string' ? version.trim().replace(/^v/i, '') : '';
+  if (!cleaned) return GITHUB_LATEST_RELEASE_URL;
+  return `${GITHUB_REPO_RELEASES_URL}/tag/v${encodeURIComponent(cleaned)}`;
+}
+
+function normalizeReleaseNotes(notes) {
+  if (!notes) return '';
+  if (typeof notes === 'string') {
+    return notes.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  if (Array.isArray(notes)) {
+    return notes
+      .map((item) =>
+        item && typeof item.note === 'string'
+          ? item.note.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+          : ''
+      )
+      .filter(Boolean)
+      .join(' ');
+  }
+  return '';
+}
+
+function broadcastUpdateState(patch) {
+  currentUpdateState = {
+    ...currentUpdateState,
+    ...patch,
+    currentVersion: app.getVersion() || '1.0.0',
+    isPortable: isPortableBuild,
+  };
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(UPDATE_STATE_CHANNEL, currentUpdateState);
+  }
+  return currentUpdateState;
+}
+
+function getAutoUpdater() {
+  if (cachedAutoUpdater) return cachedAutoUpdater;
+  const { autoUpdater } = require('electron-updater');
+  cachedAutoUpdater = autoUpdater;
+  return cachedAutoUpdater;
+}
+
+function initAutoUpdater() {
+  if (updaterInitialized || !app.isPackaged) {
+    return;
+  }
+  updaterInitialized = true;
+
+  let autoUpdater;
+  try {
+    autoUpdater = getAutoUpdater();
+  } catch (error) {
+    broadcastUpdateState({
+      status: 'error',
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return;
+  }
+
+  autoUpdater.autoDownload = !isPortableBuild;
+  autoUpdater.autoInstallOnAppQuit = !isPortableBuild;
+  autoUpdater.allowPrerelease = false;
+  autoUpdater.allowDowngrade = false;
+  autoUpdater.logger = null;
+
+  autoUpdater.on('checking-for-update', () => {
+    broadcastUpdateState({
+      status: 'checking',
+      error: undefined,
+      checkedAt: Date.now(),
+    });
+  });
+
+  autoUpdater.on('update-available', (info) => {
+    broadcastUpdateState({
+      status: 'available',
+      latestVersion: info?.version || '',
+      releaseName: info?.releaseName || '',
+      releaseNotes: normalizeReleaseNotes(info?.releaseNotes),
+      releaseUrl: getReleaseUrlForVersion(info?.version),
+      downloadPercent: 0,
+      error: undefined,
+    });
+  });
+
+  autoUpdater.on('update-not-available', (info) => {
+    broadcastUpdateState({
+      status: 'not-available',
+      latestVersion: info?.version || app.getVersion() || '1.0.0',
+      error: undefined,
+      checkedAt: Date.now(),
+    });
+  });
+
+  autoUpdater.on('download-progress', (progress) => {
+    broadcastUpdateState({
+      status: 'downloading',
+      downloadPercent: Math.max(0, Math.min(100, Math.round(progress?.percent || 0))),
+      bytesPerSecond: progress?.bytesPerSecond || 0,
+      transferred: progress?.transferred || 0,
+      total: progress?.total || 0,
+      error: undefined,
+    });
+  });
+
+  autoUpdater.on('update-downloaded', (info) => {
+    broadcastUpdateState({
+      status: 'downloaded',
+      latestVersion: info?.version || currentUpdateState.latestVersion || '',
+      releaseName: info?.releaseName || currentUpdateState.releaseName || '',
+      releaseNotes:
+        normalizeReleaseNotes(info?.releaseNotes) ||
+        currentUpdateState.releaseNotes ||
+        '',
+      releaseUrl: getReleaseUrlForVersion(
+        info?.version || currentUpdateState.latestVersion
+      ),
+      downloadPercent: 100,
+      error: undefined,
+    });
+  });
+
+  autoUpdater.on('error', (err) => {
+    if (silentUpdateCheck) {
+      broadcastUpdateState({
+        status: 'idle',
+        error: undefined,
+      });
+      return;
+    }
+    broadcastUpdateState({
+      status: 'error',
+      error: err instanceof Error ? err.message : String(err),
+    });
+  });
+}
+
+async function runUpdateCheck({ silent = false } = {}) {
+  if (!app.isPackaged) {
+    return broadcastUpdateState({
+      status: 'unsupported',
+      error: 'dev-mode',
+      checkedAt: Date.now(),
+    });
+  }
+
+  initAutoUpdater();
+  if (updaterCheckPromise) {
+    if (!silent) {
+      silentUpdateCheck = false;
+    }
+    return updaterCheckPromise;
+  }
+
+  silentUpdateCheck = Boolean(silent);
+  updaterCheckPromise = (async () => {
+    try {
+      const autoUpdater = getAutoUpdater();
+      await autoUpdater.checkForUpdates();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!silentUpdateCheck) {
+        broadcastUpdateState({ status: 'error', error: message });
+      } else {
+        broadcastUpdateState({ status: 'idle', error: undefined });
+      }
+    } finally {
+      silentUpdateCheck = false;
+      updaterCheckPromise = null;
+    }
+    return currentUpdateState;
+  })();
+
+  return updaterCheckPromise;
+}
 
 function isOpenablePathCandidate(rawArg) {
   if (!rawArg || typeof rawArg !== 'string') return false;
@@ -557,6 +754,10 @@ function buildApplicationMenu() {
           label: 'About Rxmd',
           click: () => dispatchMenuAction('about'),
         },
+        {
+          label: 'Check for Updates...',
+          click: () => dispatchMenuAction('check-updates'),
+        },
         { type: 'separator' },
         {
           label: 'Preferences...',
@@ -946,6 +1147,10 @@ function buildApplicationMenu() {
           click: () => dispatchMenuAction('diagram-gallery'),
         },
         { type: 'separator' },
+        {
+          label: 'Check for Updates...',
+          click: () => dispatchMenuAction('check-updates'),
+        },
         {
           label: 'About Rxmd',
           click: () => dispatchMenuAction('about'),
@@ -1837,6 +2042,85 @@ function registerIpcHandlers() {
       isElectron: true,
     };
   });
+
+  ipcMain.handle('typora:get-update-state', async () => {
+    return {
+      ...currentUpdateState,
+      currentVersion: app.getVersion() || '1.0.0',
+      isPortable: isPortableBuild,
+    };
+  });
+
+  ipcMain.handle('typora:check-for-updates', async () => {
+    return runUpdateCheck({ silent: false });
+  });
+
+  ipcMain.handle('typora:download-update', async () => {
+    if (!app.isPackaged) {
+      return broadcastUpdateState({ status: 'unsupported', error: 'dev-mode' });
+    }
+    if (isPortableBuild) {
+      const targetUrl =
+        typeof currentUpdateState.releaseUrl === 'string' &&
+        currentUpdateState.releaseUrl
+          ? currentUpdateState.releaseUrl
+          : GITHUB_LATEST_RELEASE_URL;
+      await shell.openExternal(targetUrl).catch(() => {});
+      return currentUpdateState;
+    }
+    initAutoUpdater();
+    try {
+      const autoUpdater = getAutoUpdater();
+      await autoUpdater.downloadUpdate();
+    } catch (error) {
+      broadcastUpdateState({
+        status: 'error',
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    return currentUpdateState;
+  });
+
+  ipcMain.handle('typora:install-update', async () => {
+    if (!app.isPackaged) {
+      return { ok: false, error: 'dev-mode' };
+    }
+    if (isPortableBuild) {
+      return { ok: false, error: 'portable-manual-update' };
+    }
+    if (currentUpdateState.status !== 'downloaded') {
+      return { ok: false, error: 'update-not-downloaded' };
+    }
+    try {
+      const autoUpdater = getAutoUpdater();
+      hasUnsavedChanges = false;
+      forceClosing = true;
+      setImmediate(() => {
+        autoUpdater.quitAndInstall(false, true);
+      });
+      return { ok: true };
+    } catch (error) {
+      forceClosing = false;
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  });
+
+  ipcMain.handle('typora:open-external-url', async (_event, targetUrl) => {
+    if (typeof targetUrl !== 'string' || !targetUrl.trim()) return false;
+    try {
+      const parsed = new URL(targetUrl.trim());
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        return false;
+      }
+      await shell.openExternal(parsed.toString());
+      return true;
+    } catch {
+      return false;
+    }
+  });
 }
 
 if (process.platform === 'win32') {
@@ -1875,6 +2159,13 @@ if (!gotTheLock) {
     }
     registerIpcHandlers();
     createMainWindow();
+
+    if (app.isPackaged) {
+      initAutoUpdater();
+      setTimeout(() => {
+        void runUpdateCheck({ silent: true });
+      }, 4000);
+    }
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {

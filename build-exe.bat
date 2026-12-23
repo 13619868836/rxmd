@@ -67,9 +67,9 @@ if /I "%MODE%"=="dir" (
   if errorlevel 1 goto fail
   echo.
   echo [OK] .exe packages generated in release\:
-  echo   %~dp0release\Rxmd 1.0.0.exe        ^(Portable^)
-  echo   %~dp0release\Rxmd Setup 1.0.0.exe  ^(Installer^)
-  echo   %~dp0release\win-unpacked\Rxmd.exe ^(Unpacked^)
+  echo   %~dp0release\Rxmd-^<version^>-portable.exe ^(Portable^)
+  echo   %~dp0release\Rxmd-Setup-^<version^>.exe    ^(Installer^)
+  echo   %~dp0release\win-unpacked\Rxmd.exe          ^(Unpacked^)
 )
 
 echo.

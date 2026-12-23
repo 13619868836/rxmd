@@ -5,6 +5,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const MENU_ACTION_CHANNEL = 'typora:menu-action';
 const OPEN_PATH_CHANNEL = 'typora:open-path';
 const REQUEST_WINDOW_CLOSE_CHANNEL = 'typora:request-window-close';
+const UPDATE_STATE_CHANNEL = 'typora:update-state';
 
 function subscribeChannel(channel, callback) {
   if (typeof callback !== 'function') {
@@ -68,4 +69,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('typora:show-item-in-folder', targetPath),
   onMenuAction: (callback) => subscribeChannel(MENU_ACTION_CHANNEL, callback),
   getAppInfo: () => ipcRenderer.invoke('typora:get-app-info'),
+  checkForUpdates: () => ipcRenderer.invoke('typora:check-for-updates'),
+  downloadUpdate: () => ipcRenderer.invoke('typora:download-update'),
+  installUpdate: () => ipcRenderer.invoke('typora:install-update'),
+  getUpdateState: () => ipcRenderer.invoke('typora:get-update-state'),
+  openExternalUrl: (url) => ipcRenderer.invoke('typora:open-external-url', url),
+  onUpdateState: (callback) => subscribeChannel(UPDATE_STATE_CHANNEL, callback),
 });
