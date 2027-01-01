@@ -10,6 +10,7 @@ export interface BuildStandaloneHtmlOptions {
   fontSize?: number;
   contentWidth?: number;
   lineHeight?: number;
+  embeddedKatexFontsCss?: string;
 }
 
 export interface ExportDocumentHtmlOptions {
@@ -685,7 +686,12 @@ html, body { margin: 0; padding: 0; }
 .toc-block-link { display: inline-block; font-size: 13.5px; color: var(--doc-link-color); text-decoration: none; }
 .footnote-block, .footnotes { margin-top: 2.2em; padding-top: 1em; border-top: 1px solid var(--doc-hr-color); font-size: 0.88em; color: var(--text-secondary); }
 .footnote-ref { font-size: 0.78em; vertical-align: super; color: var(--doc-link-color); text-decoration: none; padding: 0 2px; }
-.diagram-toolbar, .draw-toolbar, .diagram-code-pane, .diagram-error-banner, .code-actions, .code-copy-btn, .code-lang-pill, .code-block-lang, .table-toolbar, .math-toolbar, .math-edit-drawer, .math-inline-popover, .math-block-badge, .code-source-footer, .code-source-mirror {
+details.md-details { margin: 1em 0; border: 1px solid var(--border-subtle); border-radius: 8px; background-color: var(--bg-surface); overflow: hidden; }
+details.md-details > summary { cursor: pointer; padding: 10px 14px; font-weight: 600; color: var(--doc-heading-color); background-color: var(--doc-code-bg); user-select: none; }
+details.md-details[open] > summary { border-bottom: 1px solid var(--border-subtle); }
+details.md-details > .md-details-body { padding: 12px 16px; }
+details.md-details > .md-details-body > :last-child { margin-bottom: 0; }
+.html-comment-block, .link-def-block, .diagram-toolbar, .draw-toolbar, .diagram-code-pane, .diagram-error-banner, .code-actions, .code-copy-btn, .code-lang-pill, .code-block-lang, .table-toolbar, .math-toolbar, .math-edit-drawer, .math-inline-popover, .math-block-badge, .code-source-footer, .code-source-mirror {
   display: none !important;
 }
 .math-block-render {
@@ -790,6 +796,8 @@ const EDITOR_CHROME_SELECTORS = [
   '.code-source-mirror',
   '.typora-image-toolbar',
   '.typora-image-zoom-btn',
+  '.html-comment-block',
+  '.link-def-block',
   '.typora-image-edit-popover',
   '.typora-image-resize-handle',
   '.typora-image-size-badge',
@@ -916,6 +924,37 @@ function prepareBodyHtmlForExport(rawBodyHtml: string): string {
   for (const selector of EDITOR_CHROME_SELECTORS) {
     container.querySelectorAll(selector).forEach((el) => el.remove());
   }
+
+  // Convert React NodeView collapsible details blocks into native HTML <details><summary>
+  container.querySelectorAll('.details-block').forEach((block) => {
+    const detailsEl = document.createElement('details');
+    detailsEl.className = 'md-details';
+    if (
+      block.getAttribute('data-details-open') === 'true' ||
+      block.classList.contains('is-open')
+    ) {
+      detailsEl.setAttribute('open', '');
+    }
+    const summaryEl = document.createElement('summary');
+    summaryEl.textContent =
+      block.getAttribute('data-details-summary') ||
+      block.querySelector('.details-block-summary-text')?.textContent?.trim() ||
+      'Details';
+    detailsEl.appendChild(summaryEl);
+
+    const bodyDiv = document.createElement('div');
+    bodyDiv.className = 'md-details-body';
+    const contentSource =
+      block.querySelector('.details-block-content') ??
+      block.querySelector('.details-block-body');
+    if (contentSource) {
+      while (contentSource.firstChild) {
+        bodyDiv.appendChild(contentSource.firstChild);
+      }
+    }
+    detailsEl.appendChild(bodyDiv);
+    block.replaceWith(detailsEl);
+  });
 
   // Convert any open frontmatter textarea into static preformatted YAML text
   container.querySelectorAll('textarea.frontmatter-textarea').forEach((textarea) => {
@@ -1146,6 +1185,7 @@ export function buildStandaloneHtml(options: BuildStandaloneHtmlOptions): string
 
   const styleBlocks = [
     themeCss,
+    options.embeddedKatexFontsCss ?? '',
     katexCss,
     EDITOR_EXPORT_CSS,
     includePrintStyles ? PRINT_EXPORT_CSS : '',
@@ -1172,6 +1212,18 @@ ${styleBlocks}
 `;
 }
 
+async function loadEmbeddedKatexFontsIfNeeded(bodyHtml: string): Promise<string> {
+  if (!bodyHtml || !bodyHtml.includes('katex')) {
+    return '';
+  }
+  try {
+    const mod = await import('./katexFontEmbed');
+    return mod.getEmbeddedKatexFontFaceCss();
+  } catch {
+    return '';
+  }
+}
+
 /**
  * Export the document as a standalone HTML file via Electron save dialog or browser download.
  */
@@ -1179,11 +1231,13 @@ export async function exportDocumentAsHtml(
   options: ExportDocumentHtmlOptions
 ): Promise<ElectronOperationResult> {
   const safeName = sanitizeExportFilename(options.title, 'Document');
+  const embeddedKatexFontsCss = await loadEmbeddedKatexFontsIfNeeded(options.bodyHtml);
   const html = buildStandaloneHtml({
     title: options.title,
     bodyHtml: options.bodyHtml,
     theme: options.theme,
     includePrintStyles: options.includePrintStyles ?? true,
+    embeddedKatexFontsCss,
   });
 
   if (isElectronEnvironment()) {
@@ -1209,11 +1263,13 @@ export async function exportDocumentAsPdf(
   options: ExportDocumentPdfOptions
 ): Promise<ElectronOperationResult> {
   const safeName = sanitizeExportFilename(options.title, 'Document');
+  const embeddedKatexFontsCss = await loadEmbeddedKatexFontsIfNeeded(options.bodyHtml);
   const html = buildStandaloneHtml({
     title: options.title,
     bodyHtml: options.bodyHtml,
     theme: options.theme,
     includePrintStyles: true,
+    embeddedKatexFontsCss,
   });
 
   if (isElectronEnvironment()) {

@@ -975,4 +975,81 @@ describe('documentStats & extractOutlineFromMarkdown', () => {
     // Only TypeScript code tokens (const, count, 1) are counted; draw JSON keys/numbers are excluded.
     expect(stats.latinWords).toBe(3);
   });
+
+  it('parses and round-trips HTML comments, reference-style links, and collapsible <details> blocks', () => {
+    const md = [
+      '<!-- single line note -->',
+      '',
+      '<!--',
+      '# not a heading',
+      'multi line note',
+      '-->',
+      '',
+      'Read [Guide][g], [docs][], and [wiki].',
+      '',
+      '[g]: https://example.com/guide "Guide Title"',
+      '[docs]: https://example.com/docs',
+      '[wiki]: https://example.com/wiki',
+      '',
+      '<details>',
+      '<summary>Expand logs</summary>',
+      '',
+      'Log line 1',
+      '',
+      '```txt',
+      'error: boom',
+      '```',
+      '',
+      '</details>',
+      '',
+      '<details open>',
+      '<summary>Opened</summary>',
+      '',
+      'Visible',
+      '',
+      '</details>',
+    ].join('\n');
+
+    const doc = markdownToDoc(md);
+    const types = doc.content?.map((n) => n.type);
+    expect(types).toEqual([
+      'htmlComment',
+      'htmlComment',
+      'paragraph',
+      'linkDefinition',
+      'linkDefinition',
+      'linkDefinition',
+      'detailsBlock',
+      'detailsBlock',
+    ]);
+
+    const links = collectNodes(doc, (n) =>
+      Boolean((n.marks as Array<{ type: string }> | undefined)?.some((m) => m.type === 'link'))
+    );
+    expect(links.map((l) => ({ text: l.text, href: (l.marks as Array<{ attrs?: { href?: string } }>)[0].attrs?.href }))).toEqual([
+      { text: 'Guide', href: 'https://example.com/guide' },
+      { text: 'docs', href: 'https://example.com/docs' },
+      { text: 'wiki', href: 'https://example.com/wiki' },
+    ]);
+
+    // Outline and stats ignore HTML comments and link definitions
+    expect(extractOutlineFromMarkdown(md)).toHaveLength(0);
+    const stats = computeDocumentStats('<!-- 忽略这段注释 -->\n\n正文。\n\n[r]: https://example.com/ignored');
+    expect(stats.cjkChars).toBe(2); // 正文
+    expect(stats.latinWords).toBe(0);
+
+    // Untouched paragraph keeps reference-style syntax byte-for-byte
+    const base = parseSourceDocument(md);
+    const edited = markdownToDoc(md);
+    edited.content![0] = { type: 'htmlComment', attrs: { value: ' updated ' } };
+    expect(docToMarkdownPreservingSource(edited, [base])).toContain('Read [Guide][g], [docs][], and [wiki].');
+
+    // Re-serializing preserves comments, link defs, and details blocks losslessly
+    const out = docToMarkdown(doc);
+    expect(out).toContain('<!-- single line note -->');
+    expect(out).toContain('[g]: https://example.com/guide "Guide Title"');
+    expect(out).toContain('<details>\n<summary>Expand logs</summary>');
+    expect(out).toContain('<details open>\n<summary>Opened</summary>');
+    expect(markdownToDoc(out)).toEqual(doc);
+  });
 });

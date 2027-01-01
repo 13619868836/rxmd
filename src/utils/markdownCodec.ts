@@ -31,7 +31,139 @@ const HR_RE = /^ {0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/;
 const BLOCKQUOTE_RE = /^ {0,3}>\s?(.*)$/;
 const TOC_RE = /^ {0,3}\[TOC\]\s*$/i;
 const FOOTNOTE_DEF_RE = /^ {0,3}\[\^([A-Za-z0-9_-]+)\]:\s*(.*)$/;
+const LINK_DEF_RE =
+  /^ {0,3}\[([^\]]+)\]:\s*(<[^>\n]+>|[^\s]+)(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?\s*$/;
+const DETAILS_OPEN_RE = /^ {0,3}<details(?:\s+([^>]*))?>\s*(.*)$/i;
+const HTML_COMMENT_OPEN_RE = /^ {0,3}<!--/;
 const TASK_ITEM_RE = /^(\s*)([-*+])\s+\[([ xX])\](?:\s+(.*))?$/;
+
+interface LinkDefEntry {
+  id: string;
+  href: string;
+  title?: string;
+}
+
+function normalizeLinkRefId(id: string): string {
+  return id.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function matchLinkDefinitionLine(line: string): LinkDefEntry | null {
+  const m = line.match(LINK_DEF_RE);
+  if (!m) return null;
+  const id = m[1].trim();
+  if (!id || id.startsWith('^')) return null;
+  const rawHref = m[2];
+  const href =
+    rawHref.startsWith('<') && rawHref.endsWith('>')
+      ? rawHref.slice(1, -1)
+      : rawHref;
+  const title = m[3] ?? m[4] ?? m[5];
+  return {
+    id,
+    href,
+    ...(title !== undefined && title !== '' ? { title } : {}),
+  };
+}
+
+function collectLinkDefinitions(lines: string[]): Map<string, LinkDefEntry> {
+  const defs = new Map<string, LinkDefEntry>();
+  let start = 0;
+  const fmEnd = findFrontmatterEnd(lines);
+  if (fmEnd !== -1) start = fmEnd + 1;
+
+  let fenceChar: string | null = null;
+  let fenceLen = 0;
+  let inMath = false;
+  let inComment = false;
+
+  for (let i = start; i < lines.length; i += 1) {
+    const line = lines[i];
+    const trimmed = line.trim();
+
+    if (inComment) {
+      if (line.includes('-->')) inComment = false;
+      continue;
+    }
+
+    if (fenceChar) {
+      const closeRe = new RegExp(`^ {0,3}${fenceChar}{${fenceLen},}\\s*$`);
+      if (closeRe.test(line)) {
+        fenceChar = null;
+        fenceLen = 0;
+      }
+      continue;
+    }
+
+    if (inMath) {
+      if (trimmed === '$$' || trimmed.endsWith('$$')) inMath = false;
+      continue;
+    }
+
+    if (HTML_COMMENT_OPEN_RE.test(line)) {
+      const openIdx = line.indexOf('<!--');
+      if (line.indexOf('-->', openIdx + 4) === -1) {
+        inComment = true;
+      }
+      continue;
+    }
+
+    const fence = parseFenceOpen(line);
+    if (fence) {
+      fenceChar = fence.char;
+      fenceLen = fence.length;
+      continue;
+    }
+
+    if (trimmed === '$$') {
+      inMath = true;
+      continue;
+    }
+    if (trimmed.startsWith('$$') && (!trimmed.endsWith('$$') || trimmed.length <= 2)) {
+      inMath = true;
+      continue;
+    }
+
+    const def = matchLinkDefinitionLine(line);
+    if (def) {
+      const key = normalizeLinkRefId(def.id);
+      if (!defs.has(key)) {
+        defs.set(key, def);
+      }
+    }
+  }
+  return defs;
+}
+
+function findMatchingDetailsClose(lines: string[], startIndex: number): number {
+  let depth = 0;
+  let fenceChar: string | null = null;
+  let fenceLen = 0;
+
+  for (let i = startIndex; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (fenceChar) {
+      const closeRe = new RegExp(`^ {0,3}${fenceChar}{${fenceLen},}\\s*$`);
+      if (closeRe.test(line)) {
+        fenceChar = null;
+        fenceLen = 0;
+      }
+      continue;
+    }
+    const fence = parseFenceOpen(line);
+    if (fence) {
+      fenceChar = fence.char;
+      fenceLen = fence.length;
+      continue;
+    }
+    const opens = (line.match(/<details\b[^>]*>/gi) ?? []).length;
+    const closes = (line.match(/<\/details\s*>/gi) ?? []).length;
+    depth += opens - closes;
+    if (depth <= 0 && closes > 0) {
+      return i;
+    }
+  }
+  return -1;
+}
 const BULLET_ITEM_RE = /^(\s*)([-*+])(?:\s+(.*))?$/;
 const ORDERED_ITEM_RE = /^(\s*)(\d+)[.)](?:\s+(.*))?$/;
 const TABLE_SEP_RE =
@@ -320,6 +452,11 @@ function isBlockStart(lines: string[], index: number): boolean {
   if (trimmed === '$$' || trimmed.startsWith('$$')) return true;
   if (TOC_RE.test(line)) return true;
   if (FOOTNOTE_DEF_RE.test(line)) return true;
+  if (matchLinkDefinitionLine(line)) return true;
+  if (HTML_COMMENT_OPEN_RE.test(line)) return true;
+  if (DETAILS_OPEN_RE.test(line) && findMatchingDetailsClose(lines, index) !== -1) {
+    return true;
+  }
   if (HEADING_RE.test(line)) return true;
   if (HR_RE.test(line)) return true;
   if (BLOCKQUOTE_RE.test(line)) return true;
@@ -685,7 +822,10 @@ function findMatchingBracket(text: string, openIndex: number): number {
   return -1;
 }
 
-export function parseInline(rawText: string): JSONContent[] {
+export function parseInline(
+  rawText: string,
+  linkDefs?: ReadonlyMap<string, LinkDefEntry>
+): JSONContent[] {
   const text = rawText.includes('\r') ? rawText.replace(/\r\n?/g, '\n') : rawText;
   const result: JSONContent[] = [];
   let i = 0;
@@ -835,7 +975,7 @@ export function parseInline(rawText: string): JSONContent[] {
         .match(/^<(u|sub|sup|mark|del|s)>([\s\S]*?)<\/\1>/i);
       if (tagMatch) {
         const tag = tagMatch[1].toLowerCase();
-        const innerNodes = parseInline(tagMatch[2]);
+        const innerNodes = parseInline(tagMatch[2], linkDefs);
         const markType =
           tag === 'u'
             ? 'underline'
@@ -888,14 +1028,14 @@ export function parseInline(rawText: string): JSONContent[] {
       }
     }
 
-    // Link [text](href "title")
+    // Link [text](href "title"), reference [text][ref] / [text][], or shortcut [ref]
     if (ch === '[') {
       const closeBracket = findMatchingBracket(text, i);
       if (closeBracket !== -1 && text[closeBracket + 1] === '(') {
         const dest = parseLinkDestination(text, closeBracket + 1);
         if (dest) {
           const innerText = text.slice(i + 1, closeBracket);
-          const innerNodes = parseInline(innerText);
+          const innerNodes = parseInline(innerText, linkDefs);
           const markedNodes = applyMarkToNodes(innerNodes, {
             type: 'link',
             attrs: {
@@ -908,6 +1048,52 @@ export function parseInline(rawText: string): JSONContent[] {
           }
           i = dest.endIndex;
           continue;
+        }
+      }
+
+      if (closeBracket !== -1 && linkDefs && linkDefs.size > 0) {
+        const innerText = text.slice(i + 1, closeBracket);
+        // Full [text][ref] or collapsed [ref][]
+        if (text[closeBracket + 1] === '[') {
+          const closeRef = findMatchingBracket(text, closeBracket + 1);
+          if (closeRef !== -1) {
+            const rawRef = text.slice(closeBracket + 2, closeRef);
+            const lookupKey = normalizeLinkRefId(rawRef || innerText);
+            const def = linkDefs.get(lookupKey);
+            if (def) {
+              const innerNodes = parseInline(innerText, linkDefs);
+              const markedNodes = applyMarkToNodes(innerNodes, {
+                type: 'link',
+                attrs: {
+                  href: def.href,
+                  ...(def.title ? { title: def.title } : {}),
+                },
+              });
+              for (const n of markedNodes) {
+                pushInlineNode(result, n);
+              }
+              i = closeRef + 1;
+              continue;
+            }
+          }
+        } else if (text[closeBracket + 1] !== '(' && text[closeBracket + 1] !== ':') {
+          // Shortcut [ref]
+          const def = linkDefs.get(normalizeLinkRefId(innerText));
+          if (def) {
+            const innerNodes = parseInline(innerText, linkDefs);
+            const markedNodes = applyMarkToNodes(innerNodes, {
+              type: 'link',
+              attrs: {
+                href: def.href,
+                ...(def.title ? { title: def.title } : {}),
+              },
+            });
+            for (const n of markedNodes) {
+              pushInlineNode(result, n);
+            }
+            i = closeBracket + 1;
+            continue;
+          }
         }
       }
     }
@@ -924,7 +1110,7 @@ export function parseInline(rawText: string): JSONContent[] {
       if (canOpen) {
         const closeIdx = findClosingDelim(text, i + 3, delim);
         if (closeIdx !== -1) {
-          const innerNodes = parseInline(text.slice(i + 3, closeIdx));
+          const innerNodes = parseInline(text.slice(i + 3, closeIdx), linkDefs);
           const marked = applyMarkToNodes(
             applyMarkToNodes(innerNodes, { type: 'bold' }),
             { type: 'italic' }
@@ -948,7 +1134,7 @@ export function parseInline(rawText: string): JSONContent[] {
       if (canOpen) {
         const closeIdx = findClosingDelim(text, i + 2, delim, true);
         if (closeIdx !== -1) {
-          const innerNodes = parseInline(text.slice(i + 2, closeIdx));
+          const innerNodes = parseInline(text.slice(i + 2, closeIdx), linkDefs);
           const marked = applyMarkToNodes(innerNodes, { type: 'bold' });
           for (const n of marked) pushInlineNode(result, n);
           i = closeIdx + 2;
@@ -961,7 +1147,7 @@ export function parseInline(rawText: string): JSONContent[] {
     if (text.startsWith('~~', i) && i + 2 < text.length && !/\s/.test(text[i + 2])) {
       const closeIdx = findClosingDelim(text, i + 2, '~~');
       if (closeIdx !== -1) {
-        const innerNodes = parseInline(text.slice(i + 2, closeIdx));
+        const innerNodes = parseInline(text.slice(i + 2, closeIdx), linkDefs);
         const marked = applyMarkToNodes(innerNodes, { type: 'strike' });
         for (const n of marked) pushInlineNode(result, n);
         i = closeIdx + 2;
@@ -973,7 +1159,7 @@ export function parseInline(rawText: string): JSONContent[] {
     if (text.startsWith('==', i) && i + 2 < text.length && !/\s/.test(text[i + 2])) {
       const closeIdx = findClosingDelim(text, i + 2, '==');
       if (closeIdx !== -1) {
-        const innerNodes = parseInline(text.slice(i + 2, closeIdx));
+        const innerNodes = parseInline(text.slice(i + 2, closeIdx), linkDefs);
         const marked = applyMarkToNodes(innerNodes, { type: 'highlight' });
         for (const n of marked) pushInlineNode(result, n);
         i = closeIdx + 2;
@@ -992,7 +1178,7 @@ export function parseInline(rawText: string): JSONContent[] {
       if (canOpen) {
         const closeIdx = findClosingDelim(text, i + 1, ch);
         if (closeIdx !== -1) {
-          const innerNodes = parseInline(text.slice(i + 1, closeIdx));
+          const innerNodes = parseInline(text.slice(i + 1, closeIdx), linkDefs);
           const marked = applyMarkToNodes(innerNodes, { type: 'italic' });
           for (const n of marked) pushInlineNode(result, n);
           i = closeIdx + 1;
@@ -1005,7 +1191,7 @@ export function parseInline(rawText: string): JSONContent[] {
     if (ch === '~') {
       const subMatch = matchSubscriptAt(text, i);
       if (subMatch) {
-        const innerNodes = parseInline(subMatch[1]);
+        const innerNodes = parseInline(subMatch[1], linkDefs);
         const marked = applyMarkToNodes(innerNodes, { type: 'subscript' });
         for (const n of marked) pushInlineNode(result, n);
         i += subMatch[0].length;
@@ -1017,7 +1203,7 @@ export function parseInline(rawText: string): JSONContent[] {
     if (ch === '^') {
       const supMatch = matchSuperscriptAt(text, i);
       if (supMatch) {
-        const innerNodes = parseInline(supMatch[1]);
+        const innerNodes = parseInline(supMatch[1], linkDefs);
         const marked = applyMarkToNodes(innerNodes, { type: 'superscript' });
         for (const n of marked) pushInlineNode(result, n);
         i += supMatch[0].length;
@@ -1057,7 +1243,8 @@ interface BlockSpan {
 function parseBlocks(
   lines: string[],
   allowFrontmatter = false,
-  spansOut?: BlockSpan[]
+  spansOut?: BlockSpan[],
+  linkDefs?: ReadonlyMap<string, LinkDefEntry>
 ): JSONContent[] {
   const blocks: JSONContent[] = [];
   const pushBlock = (
@@ -1189,6 +1376,130 @@ function parseBlocks(
       continue;
     }
 
+    // HTML Comment block (<!-- ... -->)
+    if (HTML_COMMENT_OPEN_RE.test(line)) {
+      const openIdx = line.indexOf('<!--');
+      const sameLineClose = line.indexOf('-->', openIdx + 4);
+      if (sameLineClose !== -1 && line.slice(sameLineClose + 3).trim() === '') {
+        pushBlock(
+          {
+            type: 'htmlComment',
+            attrs: { value: line.slice(openIdx + 4, sameLineClose) },
+          },
+          i,
+          i + 1
+        );
+        i += 1;
+        continue;
+      }
+      if (sameLineClose === -1) {
+        const commentLines: string[] = [line.slice(openIdx + 4)];
+        let j = i + 1;
+        let foundClose = false;
+        while (j < lines.length) {
+          const closePos = lines[j].indexOf('-->');
+          if (closePos !== -1) {
+            commentLines.push(lines[j].slice(0, closePos));
+            foundClose = true;
+            j += 1;
+            break;
+          }
+          commentLines.push(lines[j]);
+          j += 1;
+        }
+        if (foundClose) {
+          pushBlock(
+            {
+              type: 'htmlComment',
+              attrs: { value: commentLines.join('\n') },
+            },
+            i,
+            j
+          );
+          i = j;
+          continue;
+        }
+      }
+    }
+
+    // Collapsible <details> / <summary> block
+    const detailsOpenMatch = line.match(DETAILS_OPEN_RE);
+    if (detailsOpenMatch) {
+      const closeLineIdx = findMatchingDetailsClose(lines, i);
+      if (closeLineIdx !== -1) {
+        const attrText = detailsOpenMatch[1] ?? '';
+        const isOpen = /\bopen\b/i.test(attrText);
+        const firstRest = (detailsOpenMatch[2] ?? '').trim();
+        const innerRawLines =
+          closeLineIdx === i
+            ? [firstRest.replace(/<\/details\s*>\s*$/i, '')]
+            : [
+                ...(firstRest ? [firstRest] : []),
+                ...lines.slice(i + 1, closeLineIdx),
+              ];
+
+        const closingTail =
+          closeLineIdx > i
+            ? lines[closeLineIdx].replace(/<\/details\s*>\s*$/i, '')
+            : '';
+        if (closeLineIdx > i && closingTail.trim()) {
+          innerRawLines.push(closingTail);
+        }
+
+        let summary = '';
+        let bodyStart = 0;
+        while (bodyStart < innerRawLines.length && !innerRawLines[bodyStart].trim()) {
+          bodyStart += 1;
+        }
+        if (bodyStart < innerRawLines.length) {
+          const sumMatch = innerRawLines[bodyStart]
+            .trim()
+            .match(/^<summary\b[^>]*>([\s\S]*?)<\/summary\s*>\s*([\s\S]*)$/i);
+          if (sumMatch) {
+            summary = sumMatch[1].trim();
+            const afterSum = sumMatch[2].trim();
+            if (afterSum) {
+              innerRawLines[bodyStart] = afterSum;
+            } else {
+              bodyStart += 1;
+            }
+          }
+        }
+        const innerBody = innerRawLines.slice(bodyStart);
+        const innerBlocks = parseBlocks(innerBody, false, undefined, linkDefs);
+        pushBlock(
+          {
+            type: 'detailsBlock',
+            attrs: { summary, open: isOpen },
+            content: innerBlocks.length > 0 ? innerBlocks : [{ type: 'paragraph' }],
+          },
+          i,
+          closeLineIdx + 1
+        );
+        i = closeLineIdx + 1;
+        continue;
+      }
+    }
+
+    // Reference-style link definition ([id]: href "title")
+    const linkDef = matchLinkDefinitionLine(line);
+    if (linkDef) {
+      pushBlock(
+        {
+          type: 'linkDefinition',
+          attrs: {
+            id: linkDef.id,
+            href: linkDef.href,
+            ...(linkDef.title ? { title: linkDef.title } : {}),
+          },
+        },
+        i,
+        i + 1
+      );
+      i += 1;
+      continue;
+    }
+
     // [TOC]
     if (TOC_RE.test(line)) {
       pushBlock({ type: 'tocBlock' }, i, i + 1);
@@ -1212,7 +1523,7 @@ function parseBlocks(
           break;
         }
       }
-      const inlineNodes = parseInline(parts.join(' ').trim());
+      const inlineNodes = parseInline(parts.join(' ').trim(), linkDefs);
       pushBlock(
         {
           type: 'footnoteDefinition',
@@ -1254,7 +1565,7 @@ function parseBlocks(
     const headingMatch = line.match(HEADING_RE);
     if (headingMatch) {
       const level = headingMatch[1].length;
-      const inlineNodes = parseInline((headingMatch[2] ?? '').trim());
+      const inlineNodes = parseInline((headingMatch[2] ?? '').trim(), linkDefs);
       pushBlock(
         {
           type: 'heading',
@@ -1294,7 +1605,7 @@ function parseBlocks(
         }
       }
       const innerBlocks =
-        bodyLines.length > 0 ? parseBlocks(bodyLines, false) : [];
+        bodyLines.length > 0 ? parseBlocks(bodyLines, false, undefined, linkDefs) : [];
       pushBlock(
         {
           type: 'blockquote',
@@ -1321,7 +1632,7 @@ function parseBlocks(
       const rows: JSONContent[] = [];
       const headerRowCells: JSONContent[] = [];
       for (let c = 0; c < colCount; c += 1) {
-        const cellInline = parseInline(headerCells[c] ?? '');
+        const cellInline = parseInline(headerCells[c] ?? '', linkDefs);
         headerRowCells.push({
           type: 'tableHeader',
           attrs: {
@@ -1350,7 +1661,7 @@ function parseBlocks(
         const rawCells = splitTableRow(rowLine);
         const rowCells: JSONContent[] = [];
         for (let c = 0; c < colCount; c += 1) {
-          const cellInline = parseInline(rawCells[c] ?? '');
+          const cellInline = parseInline(rawCells[c] ?? '', linkDefs);
           rowCells.push({
             type: 'tableCell',
             attrs: {
@@ -1464,7 +1775,7 @@ function parseBlocks(
           ),
         ];
 
-        const itemBlocks = parseBlocks(itemLines, false);
+        const itemBlocks = parseBlocks(itemLines, false, undefined, linkDefs);
         const normalizedContent: JSONContent[] =
           itemBlocks.length === 0
             ? [{ type: 'paragraph' }]
@@ -1529,7 +1840,7 @@ function parseBlocks(
       const next = lines[j];
       if (!next.trim()) break;
       if (/^ {0,3}=+\s*$/.test(next) && paraLines.length === 1) {
-        const inlineNodes = parseInline(paraLines[0].trim());
+        const inlineNodes = parseInline(paraLines[0].trim(), linkDefs);
         j += 1;
         pushBlock(
           {
@@ -1544,7 +1855,7 @@ function parseBlocks(
         break;
       }
       if (/^ {0,3}-+\s*$/.test(next) && paraLines.length === 1) {
-        const inlineNodes = parseInline(paraLines[0].trim());
+        const inlineNodes = parseInline(paraLines[0].trim(), linkDefs);
         j += 1;
         pushBlock(
           {
@@ -1564,7 +1875,7 @@ function parseBlocks(
     }
 
     if (paraLines.length > 0) {
-      const inlineNodes = parseInline(paraLines.join('\n'));
+      const inlineNodes = parseInline(paraLines.join('\n'), linkDefs);
       pushBlock(
         {
           type: 'paragraph',
@@ -1584,7 +1895,8 @@ function parseBlocks(
 export function markdownToDoc(markdown: string): JSONContent {
   const normalized = (markdown ?? '').replace(/\r\n?/g, '\n');
   const lines = normalized.split('\n');
-  const blocks = parseBlocks(lines, true);
+  const linkDefs = collectLinkDefinitions(lines);
+  const blocks = parseBlocks(lines, true, undefined, linkDefs);
   return {
     type: 'doc',
     content: blocks.length > 0 ? blocks : [{ type: 'paragraph' }],
@@ -2211,6 +2523,32 @@ function serializeBlock(node: JSONContent): string {
       const text = serializeInline(node.content);
       return `[^${id}]: ${text}`.trimEnd();
     }
+    case 'htmlComment': {
+      const value = String(node.attrs?.value ?? '');
+      return `<!--${value}-->`;
+    }
+    case 'linkDefinition': {
+      const id = String(node.attrs?.id ?? '');
+      const href = String(node.attrs?.href ?? '');
+      const title = node.attrs?.title ? String(node.attrs.title) : '';
+      const formattedHref = /\s/.test(href) ? `<${href}>` : href;
+      const escapedTitle = title.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+      return title
+        ? `[${id}]: ${formattedHref} "${escapedTitle}"`
+        : `[${id}]: ${formattedHref}`;
+    }
+    case 'detailsBlock': {
+      const openTag = node.attrs?.open ? '<details open>' : '<details>';
+      const summary = String(node.attrs?.summary ?? '').trim();
+      const body = (node.content ?? [])
+        .map((child) => serializeBlock(child))
+        .join('\n\n');
+      const parts = [openTag];
+      if (summary) parts.push(`<summary>${summary}</summary>`);
+      if (body) parts.push('', body, '');
+      parts.push('</details>');
+      return parts.join('\n');
+    }
     case 'image': {
       return serializeImageAttrs(node.attrs);
     }
@@ -2259,7 +2597,8 @@ export function parseSourceDocument(markdown: string): ParsedSourceDocument {
   const normalized = rawInput.replace(/\r\n?/g, '\n');
   const lines = normalized.split('\n');
   const spans: BlockSpan[] = [];
-  const nodes = parseBlocks(lines, true, spans);
+  const linkDefs = collectLinkDefinitions(lines);
+  const nodes = parseBlocks(lines, true, spans, linkDefs);
 
   const lineStartOffsets: number[] = new Array(lines.length);
   let offset = 0;
@@ -3400,6 +3739,66 @@ function mapBlockNode(node: PmLikeNode, nodePos: number): MappedFragment {
     };
   }
 
+  if (name === 'htmlComment') {
+    const text = `<!--${String(node.attrs?.value ?? '')}-->`;
+    return {
+      text,
+      segments: [
+        {
+          mdStart: 0,
+          mdEnd: text.length,
+          pmStart: nodePos,
+          pmEnd: nodePos + node.nodeSize,
+          isText: false,
+        },
+      ],
+    };
+  }
+
+  if (name === 'linkDefinition') {
+    const id = String(node.attrs?.id ?? '');
+    const href = String(node.attrs?.href ?? '');
+    const title = node.attrs?.title ? String(node.attrs.title) : '';
+    const formattedHref = /\s/.test(href) ? `<${href}>` : href;
+    const escapedTitle = title.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    const text = title
+      ? `[${id}]: ${formattedHref} "${escapedTitle}"`
+      : `[${id}]: ${formattedHref}`;
+    return {
+      text,
+      segments: [
+        {
+          mdStart: 0,
+          mdEnd: text.length,
+          pmStart: nodePos,
+          pmEnd: nodePos + node.nodeSize,
+          isText: false,
+        },
+      ],
+    };
+  }
+
+  if (name === 'detailsBlock') {
+    const openTag = node.attrs?.open ? '<details open>' : '<details>';
+    const summary = String(node.attrs?.summary ?? '').trim();
+    const header = summary ? `${openTag}\n<summary>${summary}</summary>` : openTag;
+    const out: MappedFragment = { text: header, segments: [] };
+    if (node.childCount > 0) {
+      appendLiteral(out, '\n\n');
+      let childPos = nodePos + 1;
+      for (let i = 0; i < node.childCount; i += 1) {
+        if (i > 0) appendLiteral(out, '\n\n');
+        const child = node.child(i);
+        appendMapped(out, mapBlockNode(child, childPos));
+        childPos += child.nodeSize;
+      }
+      appendLiteral(out, '\n\n</details>');
+    } else {
+      appendLiteral(out, '\n</details>');
+    }
+    return out;
+  }
+
   if (name === 'diagramBlock') {
     const lang = String(node.attrs?.language ?? 'mermaid');
     const code = String(node.attrs?.code ?? '');
@@ -3720,6 +4119,8 @@ export function getPmPosForMarkdownOffset(
 
   if (
     nodeName === 'frontmatter' ||
+    nodeName === 'htmlComment' ||
+    nodeName === 'linkDefinition' ||
     nodeName === 'diagramBlock' ||
     nodeName === 'mathBlock' ||
     nodeName === 'tocBlock' ||

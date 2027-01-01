@@ -418,4 +418,32 @@ describe('Local file link resolution and exported heading IDs', () => {
       expect(rootBlock, `${theme} missing --alert-caution-icon`).toContain('--alert-caution-icon:');
     }
   });
+
+  it('hides HTML comments and link definitions, converts details blocks to native HTML, and embeds KaTeX fonts only when math exists', async () => {
+    const html = buildStandaloneHtml({
+      title: 'Reader Compat Export',
+      theme: 'github',
+      bodyHtml: `
+        <div data-type="html-comment" class="html-comment-block" data-value=" secret "></div>
+        <div data-type="link-definition" class="link-def-block" data-link-def-id="g"></div>
+        <div class="details-block is-open" data-details-summary="Logs" data-details-open="true">
+          <div class="details-block-summary"><span class="details-block-summary-text">Logs</span></div>
+          <div class="details-block-body"><div class="details-block-content"><p>Inside details</p></div></div>
+        </div>
+      `,
+      embeddedKatexFontsCss: '@font-face{font-family:"KaTeX_Main";src:url("data:font/woff2;base64,AAAA") format("woff2");}',
+    });
+    const bodySection = html.slice(html.indexOf('<body'));
+    expect(bodySection).not.toContain('html-comment-block');
+    expect(bodySection).not.toContain('link-def-block');
+    expect(bodySection).toContain('<details class="md-details" open="">');
+    expect(bodySection).toContain('<summary>Logs</summary>');
+    expect(bodySection).toContain('<p>Inside details</p>');
+    expect(html).toContain('data:font/woff2;base64,AAAA');
+
+    const fontMod = await import('./katexFontEmbed');
+    const embeddedCss = fontMod.getEmbeddedKatexFontFaceCss();
+    expect(embeddedCss).toContain('KaTeX_Main');
+    expect(embeddedCss).toContain('data:font/woff2;base64,');
+  });
 });

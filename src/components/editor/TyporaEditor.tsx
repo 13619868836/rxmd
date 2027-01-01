@@ -95,6 +95,11 @@ import { MathBlockNode } from '../../extensions/MathBlockNode';
 import { InlineMathNode } from '../../extensions/InlineMathNode';
 import { FrontmatterNode } from '../../extensions/FrontmatterNode';
 import { TocNode } from '../../extensions/TocNode';
+import {
+  DetailsBlockNode,
+  HtmlCommentNode,
+  LinkDefinitionNode,
+} from '../../extensions/ReaderBlocks';
 import { CodeBlockEnhanced } from '../../extensions/CodeBlockEnhanced';
 import { ImageNode } from '../../extensions/ImageNode';
 import {
@@ -249,6 +254,30 @@ export const FootnoteRefNode = TiptapNode.create({
       `[${node.attrs.id}]`,
     ];
   },
+  addInputRules() {
+    return [
+      new InputRule({
+        find: (text) => {
+          const match = /\[\^([A-Za-z0-9_-]+)\]$/.exec(text);
+          if (!match) return null;
+          const idx = match.index;
+          // Require text before [^id] so typing "[^1]: " at line start is not intercepted.
+          if (idx === 0 || !text.slice(0, idx).trim()) return null;
+          if (isEscapedAt(text, idx)) return null;
+          if (isInsideUnclosedCodeSpan(text, idx)) return null;
+          return { index: idx, text: match[0], replaceWith: match[1] };
+        },
+        handler: ({ state, range, match }) => {
+          const id = match[1];
+          if (!id) return;
+          const node = this.type.create({ id });
+          state.tr.replaceWith(range.from, range.to, node);
+          const afterPos = Math.min(range.from + node.nodeSize, state.tr.doc.content.size);
+          state.tr.setSelection(TextSelection.create(state.tr.doc, afterPos));
+        },
+      }),
+    ];
+  },
   addNodeView() {
     return ReactNodeViewRenderer(FootnoteRefView);
   },
@@ -305,6 +334,24 @@ export const FootnoteDefinitionNode = TiptapNode.create({
         'data-footnote-id': node.attrs.id,
       }),
       0,
+    ];
+  },
+  addInputRules() {
+    return [
+      new InputRule({
+        find: /^\[\^([A-Za-z0-9_-]+)\]:\s$/,
+        handler: ({ state, range, match }) => {
+          const id = match[1];
+          if (!id) return;
+          const $start = state.doc.resolve(range.from);
+          const blockStart = $start.before($start.depth);
+          const blockEnd = $start.after($start.depth);
+          const node = this.type.create({ id });
+          state.tr.replaceWith(blockStart, blockEnd, node);
+          const insidePos = Math.min(blockStart + 1, state.tr.doc.content.size);
+          state.tr.setSelection(TextSelection.create(state.tr.doc, insidePos));
+        },
+      }),
     ];
   },
   addNodeView() {
@@ -2632,6 +2679,15 @@ export function createTyporaExtensions(options?: {
       languageCode,
     }),
     FrontmatterNode.configure({
+      languageCode,
+    }),
+    HtmlCommentNode.configure({
+      languageCode,
+    }),
+    LinkDefinitionNode.configure({
+      languageCode,
+    }),
+    DetailsBlockNode.configure({
       languageCode,
     }),
     TocNode.configure({

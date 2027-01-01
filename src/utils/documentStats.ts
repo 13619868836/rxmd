@@ -165,10 +165,18 @@ export function extractOutlineFromMarkdown(markdown: string): OutlineItem[] {
   let fenceChar: string | null = null;
   let fenceLen = 0;
   let inMathBlock = false;
+  let inHtmlComment = false;
 
   for (let i = startIndex; i < lines.length; i += 1) {
     const line = lines[i];
     const trimmed = line.trim();
+
+    if (inHtmlComment) {
+      if (line.includes('-->')) {
+        inHtmlComment = false;
+      }
+      continue;
+    }
 
     if (fenceChar) {
       const closeRe = new RegExp(`^ {0,3}${fenceChar}{${fenceLen},}\\s*$`);
@@ -182,6 +190,14 @@ export function extractOutlineFromMarkdown(markdown: string): OutlineItem[] {
     if (inMathBlock) {
       if (trimmed === '$$' || trimmed.endsWith('$$')) {
         inMathBlock = false;
+      }
+      continue;
+    }
+
+    if (/^ {0,3}<!--/.test(line)) {
+      const openIdx = line.indexOf('<!--');
+      if (line.indexOf('-->', openIdx + 4) === -1) {
+        inHtmlComment = true;
       }
       continue;
     }
@@ -249,9 +265,18 @@ export function computeDocumentStats(markdown: string): DocumentStats {
   let fenceChar: string | null = null;
   let fenceLen = 0;
   let fenceLang = '';
+  let inHtmlComment = false;
 
   for (const line of bodyLines) {
     const trimmed = line.trim();
+    if (inHtmlComment) {
+      if (line.includes('-->')) {
+        inHtmlComment = false;
+      }
+      cleanedLines.push('');
+      continue;
+    }
+
     if (fenceChar) {
       const closeRe = new RegExp(`^ {0,3}${fenceChar}{${fenceLen},}\\s*$`);
       if (closeRe.test(line)) {
@@ -262,6 +287,20 @@ export function computeDocumentStats(markdown: string): DocumentStats {
       } else if (fenceLang !== 'draw') {
         cleanedLines.push(line);
       }
+      continue;
+    }
+
+    if (/^ {0,3}<!--/.test(line)) {
+      const openIdx = line.indexOf('<!--');
+      if (line.indexOf('-->', openIdx + 4) === -1) {
+        inHtmlComment = true;
+      }
+      cleanedLines.push('');
+      continue;
+    }
+
+    if (/^ {0,3}\[(?!\^)[^\]]+\]:\s*\S+/.test(line)) {
+      cleanedLines.push('');
       continue;
     }
 
