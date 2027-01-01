@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import type { FindState, LanguageCode } from '../../types/typora';
 import { formatMessage, getMessages } from '../../utils/i18n';
+import { getSearchRegexError } from '../../utils/searchUtils';
 
 export interface FindReplaceBarProps {
   findState: FindState;
@@ -48,9 +49,12 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
 
   if (!findState.isOpen) return null;
 
+  const regexError = getSearchRegexError(findState);
   const matchLabel =
     findState.query.trim().length === 0
       ? ''
+      : regexError
+      ? fr.invalidRegex
       : findState.totalMatches === 0
       ? fr.noResults
       : formatMessage(fr.matchCount, {
@@ -96,6 +100,13 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
             ref={findInputRef}
             type="text"
             className="find-input"
+            style={
+              regexError
+                ? { borderColor: 'var(--danger-color)', paddingRight: 68 }
+                : undefined
+            }
+            aria-invalid={Boolean(regexError)}
+            title={regexError ?? undefined}
             value={findState.query}
             placeholder={fr.findPlaceholder}
             onChange={(e) => onChange({ query: e.target.value })}
@@ -111,7 +122,14 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
             }}
           />
           {matchLabel ? (
-            <span className="find-match-count">{matchLabel}</span>
+            <span
+              className="find-match-count"
+              style={regexError ? { color: 'var(--danger-color)' } : undefined}
+              title={regexError ?? undefined}
+              data-testid={regexError ? 'find-regex-error' : undefined}
+            >
+              {matchLabel}
+            </span>
           ) : null}
         </div>
 

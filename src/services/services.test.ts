@@ -403,4 +403,19 @@ describe('Local file link resolution and exported heading IDs', () => {
     expect(bodySection).toContain('width: 100%');
     expect(bodySection).toContain('aspect-ratio: 680 / 560');
   });
+
+  it('includes alert icon and color tokens in :root for all 6 exported themes', () => {
+    const themes = ['github', 'newsprint', 'night', 'pixyll', 'whitey', 'gothic'] as const;
+    for (const theme of themes) {
+      const html = buildStandaloneHtml({
+        title: `Alert ${theme}`,
+        theme,
+        bodyHtml: '<blockquote data-alert-type="note" class="md-alert md-alert-note"><p>Hi</p></blockquote>',
+      });
+      const rootBlock = html.match(/:root\s*\{[\s\S]*?\}/)?.[0] ?? '';
+      expect(rootBlock, `${theme} missing --alert-note-color`).toContain('--alert-note-color:');
+      expect(rootBlock, `${theme} missing --alert-note-icon`).toContain('--alert-note-icon:');
+      expect(rootBlock, `${theme} missing --alert-caution-icon`).toContain('--alert-caution-icon:');
+    }
+  });
 });

@@ -1,5 +1,6 @@
 import type { JSONContent } from '@tiptap/core';
 import type { AlertType } from '../types/typora';
+import { isValidFrontmatterLines } from './documentStats';
 
 const DIAGRAM_LANGUAGES = new Set(['mermaid', 'flow', 'sequence', 'draw']);
 
@@ -34,7 +35,7 @@ const TASK_ITEM_RE = /^(\s*)([-*+])\s+\[([ xX])\](?:\s+(.*))?$/;
 const BULLET_ITEM_RE = /^(\s*)([-*+])(?:\s+(.*))?$/;
 const ORDERED_ITEM_RE = /^(\s*)(\d+)[.)](?:\s+(.*))?$/;
 const TABLE_SEP_RE =
-  /^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+  /^\|?\s*:?-{1,}:?\s*(?:\|\s*:?-{1,}:?\s*)*\|?\s*$/;
 
 type TableAlign = 'left' | 'center' | 'right' | null;
 type ListKind = 'task' | 'bullet' | 'ordered';
@@ -77,13 +78,7 @@ function findFrontmatterEnd(lines: string[]): number {
     const trimmed = lines[i].trim();
     if (trimmed === '---' || trimmed === '...') {
       const inner = lines.slice(1, i);
-      const looksLikeYaml =
-        inner.length === 0 ||
-        inner.some((line) => /^\s*(?:[A-Za-z0-9_.-]+\s*:|-\s+|#)/.test(line));
-      if (looksLikeYaml) {
-        return i;
-      }
-      return -1;
+      return isValidFrontmatterLines(inner) ? i : -1;
     }
   }
   return -1;
@@ -99,8 +94,14 @@ function isTableSeparatorLine(line: string): boolean {
 function splitTableRow(line: string): string[] {
   let trimmed = line.trim();
   if (trimmed.startsWith('|')) trimmed = trimmed.slice(1);
-  if (trimmed.endsWith('|') && !trimmed.endsWith('\\|')) {
-    trimmed = trimmed.slice(0, -1);
+  if (trimmed.endsWith('|')) {
+    let backslashes = 0;
+    for (let k = trimmed.length - 2; k >= 0 && trimmed[k] === '\\'; k -= 1) {
+      backslashes += 1;
+    }
+    if (backslashes % 2 === 0) {
+      trimmed = trimmed.slice(0, -1);
+    }
   }
 
   const cells: string[] = [];
@@ -305,8 +306,9 @@ function serializeImageAttrs(attrs?: Record<string, unknown>): string {
   }
 
   const formattedSrc = /\s/.test(src) ? `<${src}>` : src;
+  const escapedTitle = title.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
   return title
-    ? `![${alt}](${formattedSrc} "${title}")`
+    ? `![${alt}](${formattedSrc} "${escapedTitle}")`
     : `![${alt}](${formattedSrc})`;
 }
 
@@ -416,15 +418,81 @@ function findClosingInlineMath(text: string, start: number): number {
         i += 1;
         continue;
       }
+      // Abort when another unescaped opening `$` (e.g. currency "$10" or start of "$x$")
+      // appears inside the candidate span so prose between "$5" and "$x$" is not swallowed.
+      if (i > start && /\s/.test(text[i - 1])) {
+        if (i + 1 < text.length && !/\s/.test(text[i + 1])) {
+          return -1;
+        }
+        continue;
+      }
       if (i > start && !/\s/.test(text[i - 1])) {
         const nextChar = text[i + 1];
         if (!nextChar || !/\d/.test(nextChar)) {
           return i;
         }
+        return -1;
       }
     }
   }
   return -1;
+}
+
+function matchBareUrlAt(text: string, index: number): string | null {
+  if (index > 0 && /[A-Za-z0-9]/.test(text[index - 1])) return null;
+  const slice = text.slice(index);
+  const match = slice.match(/^https?:\/\/[^\s<>"'`]+/i);
+  if (!match) return null;
+  let url = match[0];
+  while (url.length > 0 && /[.,;:!?]/.test(url[url.length - 1])) {
+    url = url.slice(0, -1);
+  }
+  while (url.endsWith(')')) {
+    const opens = (url.match(/\(/g) ?? []).length;
+    const closes = (url.match(/\)/g) ?? []).length;
+    if (closes > opens) {
+      url = url.slice(0, -1);
+    } else {
+      break;
+    }
+  }
+  return url.length > 'https://'.length - 1 ? url : null;
+}
+
+function matchSubscriptAt(text: string, index: number): RegExpMatchArray | null {
+  if (
+    text[index] !== '~' ||
+    text[index + 1] === '~' ||
+    index + 1 >= text.length ||
+    /\s/.test(text[index + 1])
+  ) {
+    return null;
+  }
+  const subMatch = text.slice(index).match(/^~([^\s~][^~\n]*?[^\s~]|[^\s~])~(?!~)/);
+  if (!subMatch || /\s/.test(subMatch[1])) return null;
+  if (subMatch[1].includes('/')) return null;
+  const prevChar = index > 0 ? text[index - 1] : '';
+  const nextChar = text[index + subMatch[0].length] ?? '';
+  // Guard numeric range prose such as "10~20~30" while allowing "H~2~O" and "CO~2~".
+  if (/\d/.test(prevChar) && /\d/.test(nextChar)) return null;
+  return subMatch;
+}
+
+function matchSuperscriptAt(text: string, index: number): RegExpMatchArray | null {
+  if (
+    text[index] !== '^' ||
+    text[index + 1] === '^' ||
+    index + 1 >= text.length ||
+    /\s/.test(text[index + 1])
+  ) {
+    return null;
+  }
+  const supMatch = text.slice(index).match(/^\^([^\s^][^^\n]*?[^\s^]|[^\s^])\^/);
+  if (!supMatch || /\s/.test(supMatch[1])) return null;
+  const nextChar = text[index + supMatch[0].length] ?? '';
+  // Guard algebraic expressions such as "x^2+y^2" while allowing "x^n+1^" and "2^10^".
+  if (/[+\-*/=]/.test(supMatch[1]) && /[A-Za-z0-9]/.test(nextChar)) return null;
+  return supMatch;
 }
 
 function findClosingDelim(
@@ -655,6 +723,16 @@ export function parseInline(rawText: string): JSONContent[] {
       }
     }
 
+    // Preserve bare URLs verbatim so ~, ^, _, * inside URLs are not turned into marks
+    if (ch === 'h' || ch === 'H') {
+      const bareUrl = matchBareUrlAt(text, i);
+      if (bareUrl) {
+        pushInlineNode(result, { type: 'text', text: bareUrl });
+        i += bareUrl.length;
+        continue;
+      }
+    }
+
     // Inline code
     if (ch === '`') {
       let tickLen = 1;
@@ -703,9 +781,36 @@ export function parseInline(rawText: string): JSONContent[] {
       }
     }
 
-    // Inline HTML tags: <br>, <img>, <u>, <sub>, <sup>, <mark>, <del>, <s>
+    // Inline HTML tags & angle-bracket autolinks: <br>, <img>, <u>, <sub>, <sup>, <mark>, <del>, <s>, <https://...>, <email>
     if (ch === '<') {
-      const brMatch = text.slice(i).match(/^<br\s*\/?>/i);
+      const slice = text.slice(i);
+      const urlAutolink = slice.match(/^<(https?:\/\/[^\s<>]+)>/i);
+      if (urlAutolink) {
+        const href = urlAutolink[1];
+        pushInlineNode(result, {
+          type: 'text',
+          text: href,
+          marks: [{ type: 'link', attrs: { href } }],
+        });
+        i += urlAutolink[0].length;
+        continue;
+      }
+
+      const emailAutolink = slice.match(
+        /^<([A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)>/
+      );
+      if (emailAutolink) {
+        const email = emailAutolink[1];
+        pushInlineNode(result, {
+          type: 'text',
+          text: email,
+          marks: [{ type: 'link', attrs: { href: `mailto:${email}` } }],
+        });
+        i += emailAutolink[0].length;
+        continue;
+      }
+
+      const brMatch = slice.match(/^<br\s*\/?>/i);
       if (brMatch) {
         pushInlineNode(result, { type: 'hardBreak' });
         i += brMatch[0].length;
@@ -897,14 +1002,9 @@ export function parseInline(rawText: string): JSONContent[] {
     }
 
     // Subscript ~...~ (no whitespace inside)
-    if (
-      ch === '~' &&
-      text[i + 1] !== '~' &&
-      i + 1 < text.length &&
-      !/\s/.test(text[i + 1])
-    ) {
-      const subMatch = text.slice(i).match(/^~([^\s~][^~\n]*?[^\s~]|[^\s~])~(?!~)/);
-      if (subMatch && !/\s/.test(subMatch[1])) {
+    if (ch === '~') {
+      const subMatch = matchSubscriptAt(text, i);
+      if (subMatch) {
         const innerNodes = parseInline(subMatch[1]);
         const marked = applyMarkToNodes(innerNodes, { type: 'subscript' });
         for (const n of marked) pushInlineNode(result, n);
@@ -914,14 +1014,9 @@ export function parseInline(rawText: string): JSONContent[] {
     }
 
     // Superscript ^...^ (no whitespace inside)
-    if (
-      ch === '^' &&
-      text[i + 1] !== '^' &&
-      i + 1 < text.length &&
-      !/\s/.test(text[i + 1])
-    ) {
-      const supMatch = text.slice(i).match(/^\^([^\s^][^^\n]*?[^\s^]|[^\s^])\^/);
-      if (supMatch && !/\s/.test(supMatch[1])) {
+    if (ch === '^') {
+      const supMatch = matchSuperscriptAt(text, i);
+      if (supMatch) {
         const innerNodes = parseInline(supMatch[1]);
         const marked = applyMarkToNodes(innerNodes, { type: 'superscript' });
         for (const n of marked) pushInlineNode(result, n);
@@ -1560,6 +1655,223 @@ function serializeCodeSpan(text: string): string {
   return needsPad ? `${fence} ${text} ${fence}` : `${fence}${text}${fence}`;
 }
 
+function escapeDelimSequence(delim: string): string {
+  return delim
+    .split('')
+    .map((ch) => `\\${ch}`)
+    .join('');
+}
+
+/**
+ * Minimally escape characters inside an unmarked text node that would
+ * otherwise be re-parsed as Markdown inline syntax on round-trip.
+ */
+function escapePlainTextForMarkdown(text: string): string {
+  if (!text) return '';
+  if (!/[`*$~^=_\[\]<>]/.test(text)) return text;
+
+  let out = '';
+  let i = 0;
+
+  while (i < text.length) {
+    const ch = text[i];
+
+    // Skip bare URLs verbatim
+    if (ch === 'h' || ch === 'H') {
+      const bareUrl = matchBareUrlAt(text, i);
+      if (bareUrl) {
+        out += bareUrl;
+        i += bareUrl.length;
+        continue;
+      }
+    }
+
+    // Inline code backticks
+    if (ch === '`') {
+      let tickLen = 1;
+      while (i + tickLen < text.length && text[i + tickLen] === '`') {
+        tickLen += 1;
+      }
+      const closeIdx = findClosingInlineCode(text, i + tickLen, tickLen);
+      if (closeIdx !== -1) {
+        const escapedRun = '\\`'.repeat(tickLen);
+        out += escapedRun;
+        out += text.slice(i + tickLen, closeIdx);
+        out += escapedRun;
+        i = closeIdx + tickLen;
+        continue;
+      }
+    }
+
+    // Inline math $...$
+    if (
+      ch === '$' &&
+      text[i + 1] !== '$' &&
+      i + 1 < text.length &&
+      !/\s/.test(text[i + 1])
+    ) {
+      const closeIdx = findClosingInlineMath(text, i + 1);
+      if (closeIdx !== -1) {
+        out += '\\$';
+        out += escapePlainTextForMarkdown(text.slice(i + 1, closeIdx));
+        out += '\\$';
+        i = closeIdx + 1;
+        continue;
+      }
+    }
+
+    // Supported inline HTML tags & angle-bracket autolinks
+    if (ch === '<') {
+      const slice = text.slice(i);
+      if (
+        /^<(https?:\/\/[^\s<>]+)>/i.test(slice) ||
+        /^<([A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)>/.test(
+          slice
+        ) ||
+        /^<br\s*\/?>/i.test(slice) ||
+        parseHtmlImgTag(slice) ||
+        /^<(u|sub|sup|mark|del|s)>([\s\S]*?)<\/\1>/i.test(slice)
+      ) {
+        out += '\\<';
+        i += 1;
+        continue;
+      }
+    }
+
+    // Image ![alt](src)
+    if (ch === '!' && text[i + 1] === '[') {
+      const closeBracket = findMatchingBracket(text, i + 1);
+      if (closeBracket !== -1 && text[closeBracket + 1] === '(') {
+        const dest = parseLinkDestination(text, closeBracket + 1);
+        if (dest) {
+          out += '!\\[';
+          i += 2;
+          continue;
+        }
+      }
+    }
+
+    // Footnote reference [^id]
+    if (ch === '[' && text[i + 1] === '^') {
+      if (/^\[\^([A-Za-z0-9_-]+)\](?!:)/.test(text.slice(i))) {
+        out += '\\[';
+        i += 1;
+        continue;
+      }
+    }
+
+    // Link [text](href)
+    if (ch === '[') {
+      const closeBracket = findMatchingBracket(text, i);
+      if (closeBracket !== -1 && text[closeBracket + 1] === '(') {
+        const dest = parseLinkDestination(text, closeBracket + 1);
+        if (dest) {
+          out += '\\[';
+          i += 1;
+          continue;
+        }
+      }
+    }
+
+    // Triple emphasis *** / ___
+    if (
+      (text.startsWith('***', i) || text.startsWith('___', i)) &&
+      i + 3 < text.length &&
+      !/\s/.test(text[i + 3])
+    ) {
+      const delim = text.slice(i, i + 3);
+      const canOpen =
+        delim[0] !== '_' || i === 0 || !/[A-Za-z0-9]/.test(text[i - 1]);
+      if (canOpen) {
+        const closeIdx = findClosingDelim(text, i + 3, delim);
+        if (closeIdx !== -1) {
+          const esc = escapeDelimSequence(delim);
+          out += esc;
+          out += escapePlainTextForMarkdown(text.slice(i + 3, closeIdx));
+          out += esc;
+          i = closeIdx + 3;
+          continue;
+        }
+      }
+    }
+
+    // Double delimiters **, __, ~~, ==
+    if (
+      (text.startsWith('**', i) ||
+        text.startsWith('__', i) ||
+        text.startsWith('~~', i) ||
+        text.startsWith('==', i)) &&
+      i + 2 < text.length &&
+      !/\s/.test(text[i + 2])
+    ) {
+      const delim = text.slice(i, i + 2);
+      const isBold = delim === '**' || delim === '__';
+      const canOpen =
+        delim[0] !== '_' || i === 0 || !/[A-Za-z0-9]/.test(text[i - 1]);
+      if (canOpen) {
+        const closeIdx = findClosingDelim(text, i + 2, delim, isBold);
+        if (closeIdx !== -1) {
+          const esc = escapeDelimSequence(delim);
+          out += esc;
+          out += escapePlainTextForMarkdown(text.slice(i + 2, closeIdx));
+          out += esc;
+          i = closeIdx + 2;
+          continue;
+        }
+      }
+    }
+
+    // Single emphasis * / _
+    if (
+      (ch === '*' || ch === '_') &&
+      text[i + 1] !== ch &&
+      i + 1 < text.length &&
+      !/\s/.test(text[i + 1])
+    ) {
+      const canOpen = ch !== '_' || i === 0 || !/[A-Za-z0-9]/.test(text[i - 1]);
+      if (canOpen) {
+        const closeIdx = findClosingDelim(text, i + 1, ch);
+        if (closeIdx !== -1) {
+          out += `\\${ch}`;
+          out += escapePlainTextForMarkdown(text.slice(i + 1, closeIdx));
+          out += `\\${ch}`;
+          i = closeIdx + 1;
+          continue;
+        }
+      }
+    }
+
+    // Subscript ~...~
+    if (ch === '~') {
+      const subMatch = matchSubscriptAt(text, i);
+      if (subMatch) {
+        out += '\\~';
+        out += escapePlainTextForMarkdown(subMatch[1]);
+        out += '\\~';
+        i += subMatch[0].length;
+        continue;
+      }
+    }
+
+    // Superscript ^...^
+    if (ch === '^') {
+      const supMatch = matchSuperscriptAt(text, i);
+      if (supMatch) {
+        out += '\\^';
+        out += escapePlainTextForMarkdown(supMatch[1]);
+        out += '\\^';
+        i += supMatch[0].length;
+        continue;
+      }
+    }
+
+    out += ch;
+    i += 1;
+  }
+
+  return out;
+}
+
 function serializeInline(nodes?: JSONContent[], escapeTablePipes = false): string {
   if (!nodes || nodes.length === 0) return '';
 
@@ -1591,7 +1903,7 @@ function serializeInline(nodes?: JSONContent[], escapeTablePipes = false): strin
 
     const marks = (node.marks as MarkSpec[] | undefined) ?? [];
     if (marks.length === 0) {
-      let txt = node.text ?? '';
+      let txt = escapePlainTextForMarkdown(node.text ?? '');
       if (escapeTablePipes) {
         txt = txt.replace(/\|/g, '\\|');
       }
@@ -1643,7 +1955,11 @@ function serializeInline(nodes?: JSONContent[], escapeTablePipes = false): strin
       case 'link': {
         const href = String(outerMark.attrs?.href ?? '');
         const title = outerMark.attrs?.title ? String(outerMark.attrs.title) : '';
-        out += title ? `[${inner}](${href} "${title}")` : `[${inner}](${href})`;
+        const formattedHref = /\s/.test(href) ? `<${href}>` : href;
+        const escapedTitle = title.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+        out += title
+          ? `[${inner}](${formattedHref} "${escapedTitle}")`
+          : `[${inner}](${formattedHref})`;
         break;
       }
       case 'underline':
@@ -1716,7 +2032,10 @@ function serializeListItem(
     const prev = children[i - 1];
     const cur = children[i];
     const isTightSubList =
-      prev.type === 'paragraph' &&
+      (prev.type === 'paragraph' ||
+        prev.type === 'bulletList' ||
+        prev.type === 'orderedList' ||
+        prev.type === 'taskList') &&
       (cur.type === 'bulletList' ||
         cur.type === 'orderedList' ||
         cur.type === 'taskList');
@@ -2625,9 +2944,14 @@ function mapInlineItems(
       case 'link': {
         const href = String(outerMark.attrs?.href ?? '');
         const title = outerMark.attrs?.title ? String(outerMark.attrs.title) : '';
+        const formattedHref = /\s/.test(href) ? `<${href}>` : href;
+        const escapedTitle = title.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
         appendLiteral(result, '[');
         appendMapped(result, inner);
-        appendLiteral(result, title ? `](${href} "${title}")` : `](${href})`);
+        appendLiteral(
+          result,
+          title ? `](${formattedHref} "${escapedTitle}")` : `](${formattedHref})`
+        );
         break;
       }
       case 'underline':

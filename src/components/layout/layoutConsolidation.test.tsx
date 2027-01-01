@@ -757,4 +757,40 @@ describe('UI layout & control consolidation', () => {
       vi.useRealTimers();
     }
   });
+
+  it('exposes GitHub Alert quick-insert items inside the Paragraph menu', () => {
+    const onAction = vi.fn();
+    act(() => {
+      root.render(
+        <MenuBar
+          language="zh-CN"
+          docTitle="测试文档"
+          isDirty={false}
+          viewMode="wysiwyg"
+          sidebarOpen={true}
+          recentFiles={[]}
+          activeFilePath={null}
+          preferences={{ ...DEFAULT_PREFERENCES }}
+          onAction={onAction}
+        />
+      );
+    });
+
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-testid="menu-trigger-paragraph"]')?.click();
+    });
+    const dropdown = container.querySelector('[data-testid="menu-dropdown-paragraph"]');
+    expect(dropdown?.classList.contains('menu-dropdown--scrollable')).toBe(true);
+
+    const items = Array.from(dropdown?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]') ?? []);
+    const noteItem = items.find((btn) => btn.textContent?.includes('Note 说明'));
+    const cautionItem = items.find((btn) => btn.textContent?.includes('Caution 注意'));
+    expect(noteItem).toBeDefined();
+    expect(cautionItem).toBeDefined();
+
+    act(() => {
+      noteItem?.click();
+    });
+    expect(onAction).toHaveBeenCalledWith('insert-alert', 'note');
+  });
 });

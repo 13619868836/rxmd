@@ -882,4 +882,97 @@ describe('documentStats & extractOutlineFromMarkdown', () => {
       editor.destroy();
     }
   });
+
+  it('does not confuse leading HR + heading + HR with YAML frontmatter', () => {
+    const md = '---\n\n# Top Heading\n\n---';
+    const doc = markdownToDoc(md);
+    expect(doc.content?.map((n) => n.type)).toEqual([
+      'horizontalRule',
+      'heading',
+      'horizontalRule',
+    ]);
+    const outline = extractOutlineFromMarkdown(md);
+    expect(outline).toHaveLength(1);
+    expect(outline[0].text).toBe('Top Heading');
+  });
+
+  it('preserves escaped literals, spaced/quoted links, currency+math prose, bare URLs, and 1-2 dash GFM tables', () => {
+    const escapedMd = 'Literal \\*not italic\\* and \\_not italic\\_ and \\$100\\$ and \\`not code\\` and \\[not link\\](url)';
+    const escapedDoc = markdownToDoc(escapedMd);
+    const escapedOut = docToMarkdown(escapedDoc);
+    expect(markdownToDoc(escapedOut)).toEqual(escapedDoc);
+
+    const linkMd = '[doc](<my file.md> "say \\"hi\\"") and [wiki](https://en.wikipedia.org/wiki/Foo_(bar))';
+    const linkDoc = markdownToDoc(linkMd);
+    const linkOut = docToMarkdown(linkDoc);
+    expect(markdownToDoc(linkOut)).toEqual(linkDoc);
+
+    const urlExprMd = 'Visit https://example.com/~alice/~bob and calc x^2+y^2 and range 10~20~30';
+    const urlExprDoc = markdownToDoc(urlExprMd);
+    expect(collectNodes(urlExprDoc, (n) => Boolean((n.marks as Array<{ type: string }> | undefined)?.some((m) => m.type === 'subscript' || m.type === 'superscript')))).toHaveLength(0);
+    expect(docToMarkdown(urlExprDoc)).toBe(urlExprMd);
+
+    const priceMathMd = 'Price $5 and $10. Var $x$ and $a+b=c$.';
+    const priceMathDoc = markdownToDoc(priceMathMd);
+    const maths = collectNodes(priceMathDoc, (n) => n.type === 'inlineMath');
+    expect(maths.map((m) => m.attrs?.latex)).toEqual(['x', 'a+b=c']);
+    expect(docToMarkdown(priceMathDoc)).toBe(priceMathMd);
+
+    const shortDashTable = '| A | B |\n| - | -- |\n| 1 | 2 |';
+    const shortDashDoc = markdownToDoc(shortDashTable);
+    expect(shortDashDoc.content?.[0]?.type).toBe('table');
+
+    const escapedBackslashTable = '| A | B |\n| --- | --- |\n| x | y\\\\|';
+    const ebDoc = markdownToDoc(escapedBackslashTable);
+    expect(ebDoc.content?.[0]?.content?.[1]?.content).toHaveLength(2);
+
+    const mixedList = '- [ ] parent\n  - [x] child done\n  - normal child';
+    const mixedDoc = markdownToDoc(mixedList);
+    expect(docToMarkdown(mixedDoc)).toBe(mixedList);
+
+    // Ensure Setext heading with pipe on previous line is not misread as a table
+    const setextWithPipe = 'foo | bar\n--';
+    expect(markdownToDoc(setextWithPipe).content?.[0]?.type).toBe('heading');
+  });
+
+  it('parses angle-bracket URL/email autolinks and preserves escaped autolinks', () => {
+    const md = 'Visit <https://example.com/docs> or email <user@example.com> and literal \\<https://literal.test>.';
+    const doc = markdownToDoc(md);
+    const links = collectNodes(doc, (n) =>
+      Boolean((n.marks as Array<{ type: string }> | undefined)?.some((m) => m.type === 'link'))
+    );
+    expect(links).toHaveLength(2);
+    expect(links[0]).toMatchObject({
+      text: 'https://example.com/docs',
+      marks: [{ type: 'link', attrs: { href: 'https://example.com/docs' } }],
+    });
+    expect(links[1]).toMatchObject({
+      text: 'user@example.com',
+      marks: [{ type: 'link', attrs: { href: 'mailto:user@example.com' } }],
+    });
+
+    const serialized = docToMarkdown(doc);
+    expect(markdownToDoc(serialized)).toEqual(doc);
+  });
+
+  it('excludes draw whiteboard JSON payloads from prose word statistics', () => {
+    const md = [
+      '# 标题',
+      '',
+      '两句话。',
+      '',
+      '```draw',
+      '{"version":1,"width":760,"height":340,"elements":[{"id":"box","type":"rect","x":10,"y":20,"width":120,"height":60}]}',
+      '```',
+      '',
+      '```ts',
+      'const count = 1;',
+      '```',
+    ].join('\n');
+
+    const stats = computeDocumentStats(md);
+    expect(stats.cjkChars).toBe(5); // 标题两句话
+    // Only TypeScript code tokens (const, count, 1) are counted; draw JSON keys/numbers are excluded.
+    expect(stats.latinWords).toBe(3);
+  });
 });

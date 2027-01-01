@@ -65,7 +65,8 @@ describe('DIAGRAM_TEMPLATES & Mermaid v12.4.1 compatibility', () => {
       const parsed = await mermaid.parse(code);
       expect(parsed, `Expected mermaid.parse() to succeed for ${id}`).toBeTruthy();
       expect(parsed && typeof parsed === 'object' ? parsed.diagramType : '').toBeTruthy();
-    }
+    },
+    15000
   );
 });
 

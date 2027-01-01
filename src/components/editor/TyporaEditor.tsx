@@ -124,9 +124,15 @@ import {
 import {
   computeDocumentStats,
   findMatchingOutlineHeading,
+  getHeadingPlainText,
   normalizeAnchorFragment,
   slugifyHeading,
 } from '../../utils/documentStats';
+import {
+  buildSearchRegex,
+  expandRegexReplacement,
+} from '../../utils/searchUtils';
+export { expandRegexReplacement };
 import { TableFloatingToolbar } from './TableFloatingToolbar';
 
 export interface TyporaEditorRef {
@@ -252,6 +258,7 @@ const FootnoteDefView: React.FC<ReactNodeViewProps> = ({ node, selected }) => {
   const id = String(node.attrs.id ?? '1');
   return (
     <NodeViewWrapper
+      id={`fn-${id}`}
       className={`footnote-block${selected ? ' ProseMirror-selectednode' : ''}`}
       data-footnote-id={id}
     >
@@ -293,6 +300,7 @@ export const FootnoteDefinitionNode = TiptapNode.create({
     return [
       'div',
       mergeAttributes(HTMLAttributes, {
+        id: `fn-${node.attrs.id}`,
         class: 'footnote-block',
         'data-footnote-id': node.attrs.id,
       }),
@@ -656,6 +664,12 @@ const TyporaSubSupInputRules = Extension.create({
               return null;
             }
             if (isInsideUnclosedCodeSpan(text, idx)) return null;
+            if (match[1].includes('/')) return null;
+            const before = text.slice(0, idx);
+            if (/https?:\/\/\S*$/i.test(before)) return null;
+            if (idx > 0 && /\d/.test(text[idx - 1]) && /^\d+$/.test(match[1])) {
+              return null;
+            }
             return { index: idx, text: match[0], replaceWith: match[1] };
           },
         })
@@ -676,6 +690,7 @@ const TyporaSubSupInputRules = Extension.create({
               return null;
             }
             if (isInsideUnclosedCodeSpan(text, idx)) return null;
+            if (/https?:\/\/\S*$/i.test(text.slice(0, idx))) return null;
             return { index: idx, text: match[0], replaceWith: match[1] };
           },
         })
@@ -2682,47 +2697,6 @@ function getEditorCtrlLinkTarget(
   return classifyEditorLinkHref(anchor.getAttribute('href') ?? '');
 }
 
-function escapeRegExp(str: string): string {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function buildSearchRegex(findState?: FindState): RegExp | null {
-  if (!findState || !findState.isOpen || !findState.query) return null;
-  const raw = findState.useRegex
-    ? findState.query
-    : escapeRegExp(findState.query);
-  const pattern = findState.wholeWord ? `\\b(?:${raw})\\b` : raw;
-  const flags = findState.caseSensitive ? 'g' : 'gi';
-  try {
-    return new RegExp(pattern, flags);
-  } catch {
-    return null;
-  }
-}
-
-export function expandRegexReplacement(
-  template: string,
-  match: RegExpExecArray
-): string {
-  const maxGroup = match.length - 1;
-  return template.replace(/\$(?:\$|&|(\d{1,2}))/g, (token, digits?: string) => {
-    if (token === '$$') return '$';
-    if (token === '$&') return match[0] ?? '';
-    if (!digits) return token;
-    const num = Number.parseInt(digits, 10);
-    if (num >= 1 && num <= maxGroup) {
-      return match[num] ?? '';
-    }
-    if (digits.length === 2) {
-      const first = Number.parseInt(digits[0], 10);
-      if (first >= 1 && first <= maxGroup) {
-        return (match[first] ?? '') + digits[1];
-      }
-    }
-    return token;
-  });
-}
-
 function collectRegexMatches(
   text: string,
   re: RegExp,
@@ -3073,7 +3047,7 @@ function extractOutlineFromDoc(
         | 4
         | 5
         | 6;
-      const text = node.textContent.trim();
+      const text = getHeadingPlainText(node);
       if (!text) return false;
       const baseSlug = slugifyHeading(text);
       const count = slugCounts.get(baseSlug) ?? 0;
@@ -4453,6 +4427,55 @@ export const TyporaEditor = forwardRef<TyporaEditorRef, TyporaEditorProps>(
           case 'insert-toc':
             editor.chain().focus().insertToc().run();
             break;
+          case 'insert-alert': {
+            const alertType = normalizeAlertType(payload) ?? 'note';
+            const { $from } = editor.state.selection;
+            let bqPos: number | null = null;
+            for (let d = $from.depth; d > 0; d -= 1) {
+              if ($from.node(d).type.name === 'blockquote') {
+                bqPos = $from.before(d);
+                break;
+              }
+            }
+            if (bqPos !== null) {
+              editor
+                .chain()
+                .focus()
+                .command(({ tr }) => {
+                  const bqNode = tr.doc.nodeAt(bqPos!);
+                  if (!bqNode) return false;
+                  tr.setNodeMarkup(bqPos!, undefined, {
+                    ...bqNode.attrs,
+                    alertType,
+                  });
+                  return true;
+                })
+                .run();
+            } else {
+              editor
+                .chain()
+                .focus()
+                .insertContent({
+                  type: 'blockquote',
+                  attrs: { alertType },
+                  content: [{ type: 'paragraph' }],
+                })
+                .command(({ tr }) => {
+                  const { $from: nextFrom } = tr.selection;
+                  if (
+                    nextFrom.depth >= 2 &&
+                    nextFrom.node(nextFrom.depth - 1).type.name === 'blockquote'
+                  ) {
+                    return true;
+                  }
+                  const target = Math.max(1, tr.selection.from - 1);
+                  tr.setSelection(Selection.near(tr.doc.resolve(target), -1));
+                  return true;
+                })
+                .run();
+            }
+            break;
+          }
           case 'insert-frontmatter':
             editor.chain().focus().insertFrontmatter().run();
             break;

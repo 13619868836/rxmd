@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { InputRule, Node, mergeAttributes } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import type { LanguageCode, OutlineItem } from '../types/typora';
-import { slugifyHeading } from '../utils/documentStats';
+import { getHeadingPlainText, slugifyHeading } from '../utils/documentStats';
 import { getMessages } from '../utils/i18n';
 
 function extractHeadingsFromEditor(
@@ -20,7 +20,7 @@ function extractHeadingsFromEditor(
         | 4
         | 5
         | 6;
-      const text = node.textContent.trim();
+      const text = getHeadingPlainText(node);
       if (!text) return;
 
       const baseSlug = slugifyHeading(text);

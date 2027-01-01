@@ -20,8 +20,12 @@ import {
   computeDocumentStats,
   extractOutlineFromMarkdown,
 } from '../../utils/documentStats';
-import { offsetToLineColumn } from '../../utils/markdownCodec';
+import { normalizeAlertType, offsetToLineColumn } from '../../utils/markdownCodec';
 import { writeClipboardText } from '../../utils/clipboardUtils';
+import {
+  buildSearchRegex,
+  expandRegexReplacement,
+} from '../../utils/searchUtils';
 
 export interface SourceEditorRef {
   focus: () => void;
@@ -51,24 +55,7 @@ export interface SourceEditorProps {
 interface TextMatchRange {
   start: number;
   end: number;
-}
-
-function escapeRegExp(str: string): string {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function buildSearchRegex(findState?: FindState): RegExp | null {
-  if (!findState || !findState.isOpen || !findState.query) return null;
-  const raw = findState.useRegex
-    ? findState.query
-    : escapeRegExp(findState.query);
-  const pattern = findState.wholeWord ? `\\b(?:${raw})\\b` : raw;
-  const flags = findState.caseSensitive ? 'g' : 'gi';
-  try {
-    return new RegExp(pattern, flags);
-  } catch {
-    return null;
-  }
+  execResult: RegExpExecArray;
 }
 
 function computeMatches(text: string, findState?: FindState): TextMatchRange[] {
@@ -84,6 +71,7 @@ function computeMatches(text: string, findState?: FindState): TextMatchRange[] {
       matches.push({
         start: match.index,
         end: match.index + match[0].length,
+        execResult: match,
       });
     }
     guard += 1;
@@ -344,7 +332,7 @@ export const SourceEditor = forwardRef<SourceEditorRef, SourceEditorProps>(
         insertMarkdownBlock: (snippet: string) => {
           insertSnippet(snippet);
         },
-        applyMenuAction: (action: MenuAction) => {
+        applyMenuAction: (action: MenuAction, payload?: unknown) => {
           const ta = textareaRef.current;
           if (!ta) return;
           if (action === 'undo') {
@@ -377,6 +365,9 @@ export const SourceEditor = forwardRef<SourceEditorRef, SourceEditorProps>(
               .catch(() => undefined);
           } else if (action === 'insert-toc') {
             insertSnippet('[TOC]');
+          } else if (action === 'insert-alert') {
+            const alertType = normalizeAlertType(payload) ?? 'note';
+            insertSnippet(`> [!${alertType.toUpperCase()}]\n> `);
           } else if (action === 'horizontal-rule') {
             insertSnippet('---');
           } else if (action === 'insert-math-block') {
@@ -384,8 +375,9 @@ export const SourceEditor = forwardRef<SourceEditorRef, SourceEditorProps>(
           } else if (action === 'insert-code-block') {
             insertSnippet('```typescript\n\n```');
           } else if (action === 'insert-frontmatter') {
-            if (!markdown.startsWith('---\n')) {
-              onChange(`---\ntitle: Untitled\n---\n\n${markdown}`);
+            if (!/^---\r?\n/.test(markdown)) {
+              const eol = markdown.includes('\r\n') ? '\r\n' : '\n';
+              onChange(`---${eol}title: Untitled${eol}---${eol}${eol}${markdown}`);
             }
           }
         },
@@ -402,26 +394,42 @@ export const SourceEditor = forwardRef<SourceEditorRef, SourceEditorProps>(
           const safeIdx = Math.min(activeMatchIndex, matches.length - 1);
           const range = matches[safeIdx];
           const replacement = findState?.replaceText ?? '';
+          const resolved = findState?.useRegex
+            ? expandRegexReplacement(replacement, range.execResult)
+            : replacement;
           const next =
             markdown.slice(0, range.start) +
-            replacement +
+            resolved +
             markdown.slice(range.end);
           onChange(next);
           requestAnimationFrame(() => {
             const ta = textareaRef.current;
             if (ta) {
               ta.focus();
-              const pos = range.start + replacement.length;
+              const pos = range.start + resolved.length;
               ta.setSelectionRange(pos, pos);
+              reportCursor();
             }
           });
         },
         replaceAll: () => {
-          const re = buildSearchRegex(findState);
-          if (!re) return;
+          if (matches.length === 0) return;
           const replacement = findState?.replaceText ?? '';
-          const next = markdown.replace(re, replacement);
+          const useRegex = Boolean(findState?.useRegex);
+          let next = '';
+          let cursor = 0;
+          for (const m of matches) {
+            const resolved = useRegex
+              ? expandRegexReplacement(replacement, m.execResult)
+              : replacement;
+            next += markdown.slice(cursor, m.start) + resolved;
+            cursor = m.end;
+          }
+          next += markdown.slice(cursor);
           onChange(next);
+          requestAnimationFrame(() => {
+            reportCursor();
+          });
         },
       }),
       [
@@ -432,6 +440,7 @@ export const SourceEditor = forwardRef<SourceEditorRef, SourceEditorProps>(
         markdown,
         matches,
         onChange,
+        reportCursor,
         scrollToLine,
         selectMatch,
       ]

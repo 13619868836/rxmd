@@ -186,6 +186,7 @@ export type MenuAction =
   | 'insert-draw'
   | 'insert-toc'
   | 'insert-frontmatter'
+  | 'insert-alert'
   | 'zoom-in'
   | 'zoom-out'
   | 'zoom-reset'

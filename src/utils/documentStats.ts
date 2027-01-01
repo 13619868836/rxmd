@@ -88,6 +88,50 @@ export function stripInlineMarkdownForHeading(raw: string): string {
     .trim();
 }
 
+export function isValidFrontmatterLines(inner: string[]): boolean {
+  if (inner.length === 0) return true;
+  const hasYamlKeyValue = inner.some((l) =>
+    /^\s*[A-Za-z0-9_.-]+\s*:(?:\s|$)/.test(l)
+  );
+  if (hasYamlKeyValue) return true;
+  const hasListItem = inner.some((l) => /^\s*-\s+/.test(l));
+  return (
+    hasListItem && inner.every((l) => /^\s*(?:$|-\s+|#)/.test(l))
+  );
+}
+
+export interface HeadingLikeNode {
+  isText?: boolean;
+  text?: string;
+  type: { name: string };
+  attrs?: Record<string, unknown>;
+  childCount: number;
+  child: (index: number) => unknown;
+}
+
+/**
+ * Extract readable heading text from a ProseMirror heading node, including
+ * inline LaTeX formulas so [TOC] and outline stay aligned.
+ */
+export function getHeadingPlainText(node: HeadingLikeNode): string {
+  let out = '';
+  const walk = (cur: HeadingLikeNode) => {
+    if (cur.isText) {
+      out += cur.text ?? '';
+      return;
+    }
+    if (cur.type.name === 'inlineMath') {
+      out += String(cur.attrs?.latex ?? '');
+      return;
+    }
+    for (let i = 0; i < cur.childCount; i += 1) {
+      walk(cur.child(i) as HeadingLikeNode);
+    }
+  };
+  walk(node);
+  return out.trim();
+}
+
 function findFrontmatterEndLine(lines: string[]): number {
   if (lines.length < 2 || lines[0].trim() !== '---') {
     return -1;
@@ -96,10 +140,7 @@ function findFrontmatterEndLine(lines: string[]): number {
     const trimmed = lines[i].trim();
     if (trimmed === '---' || trimmed === '...') {
       const inner = lines.slice(1, i);
-      const hasYamlStructure =
-        inner.length === 0 ||
-        inner.some((l) => /^\s*(?:[A-Za-z0-9_.-]+\s*:|-\s+|#)/.test(l));
-      if (hasYamlStructure) {
+      if (isValidFrontmatterLines(inner)) {
         return i;
       }
       return -1;
@@ -207,6 +248,7 @@ export function computeDocumentStats(markdown: string): DocumentStats {
   const cleanedLines: string[] = [];
   let fenceChar: string | null = null;
   let fenceLen = 0;
+  let fenceLang = '';
 
   for (const line of bodyLines) {
     const trimmed = line.trim();
@@ -215,8 +257,9 @@ export function computeDocumentStats(markdown: string): DocumentStats {
       if (closeRe.test(line)) {
         fenceChar = null;
         fenceLen = 0;
+        fenceLang = '';
         cleanedLines.push('');
-      } else {
+      } else if (fenceLang !== 'draw') {
         cleanedLines.push(line);
       }
       continue;
@@ -226,6 +269,7 @@ export function computeDocumentStats(markdown: string): DocumentStats {
     if (fenceMatch && (fenceMatch[1][0] === '~' || !fenceMatch[2].includes('`'))) {
       fenceChar = fenceMatch[1][0];
       fenceLen = fenceMatch[1].length;
+      fenceLang = (fenceMatch[2].trim().split(/\s+/)[0] ?? '').toLowerCase();
       cleanedLines.push('');
       continue;
     }
